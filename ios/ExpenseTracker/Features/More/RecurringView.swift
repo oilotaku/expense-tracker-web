@@ -137,7 +137,11 @@ struct RecurringFormView: View {
                         LabeledContent("負債", value: l.name)
                     }
                     TextField(liability == nil ? "金額" : "每期金額", text: $amount).keyboardType(.decimalPad)
-                    CategoryPicker(selection: $categoryUID)
+                    if liability == nil {
+                        CategoryPicker(selection: $categoryUID)
+                    } else {
+                        CategoryPicker(label: "分類（選填）", noneLabel: "不選（記到其他）", selection: $categoryUID)
+                    }
                     AccountPicker(label: liability == nil ? "帳戶" : "扣款帳戶", selection: $accountUID)
                     PaymentMethodField(text: $paymentMethod)
                 }
@@ -182,7 +186,8 @@ struct RecurringFormView: View {
         busy = true
         defer { busy = false }
         guard let v = MoneyFormat.parseAmount(amount), v > 0 else { error = "金額需大於 0"; return }
-        guard let categoryUID else { error = "請選擇分類"; return }
+        // 負債定期還款分類選填（nil 時後端記到「其他」）；一般固定收支仍必填
+        if liability == nil && categoryUID == nil { error = "請選擇分類"; return }
         guard let accountUID else { error = "請選擇帳戶"; return }
         let body = RecurringRuleWrite(
             account_uid: accountUID, category_uid: categoryUID,

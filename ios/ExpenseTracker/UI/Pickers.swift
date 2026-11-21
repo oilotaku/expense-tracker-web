@@ -295,11 +295,12 @@ struct AccountPicker: View {
 struct CategoryPicker: View {
     @Environment(AppState.self) private var state
     var label = "分類"
+    var noneLabel = "請選擇"
     @Binding var selection: UUID?
 
     var body: some View {
         Picker(label, selection: $selection) {
-            Text("請選擇").tag(UUID?.none)
+            Text(noneLabel).tag(UUID?.none)
             ForEach(state.categories) { Text($0.name).tag(UUID?.some($0.category_uid)) }
         }
     }

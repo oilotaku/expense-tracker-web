@@ -36,11 +36,13 @@ export interface RecurringRuleResponse {
 
 export interface RecurringRuleCreateRequest {
   account_uid: string
-  category_uid: string
+  // 只有負債定期還款（帶 liability_uid）可省略：後端記到「其他」；一般規則省略會回 422
+  category_uid?: string
   description: string
   amount: string
   transaction_type: NonTransferType
-  payment_method: string
+  // 省略時後端存空字串
+  payment_method?: string
   interval_unit: RecurringIntervalUnit
   interval_count: number
   anchor_date: string

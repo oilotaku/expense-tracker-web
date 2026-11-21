@@ -351,11 +351,40 @@ class TestGenerateDueTransactionsWithLiability:
         # 實際入帳金額對齊剩餘負債（300），不是規則設定的 500
         assert generated[0].amount == Decimal("300.00")
 
+        # S-REPAY-04：還清後負債保留、金額 0（顯示「已還清」），不再軟刪
         liability = await LiabilityRepository(db).find_by_liability_uid(liability_uid, user_uid)
-        assert liability is None  # 已軟刪（還清）
+        assert liability is not None
+        assert liability.amount == Decimal("0.00")
 
         rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
         assert rule is None  # 已軟刪（避免還清後繼續嘗試產生）
+
+    async def test_rule_on_paid_off_liability_generates_nothing_and_is_deactivated(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "recurring-liability-paidoff@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        liability_uid = await _make_liability(db, user_uid, Decimal("300.00"))
+        liability = await LiabilityRepository(db).find_by_liability_uid(liability_uid, user_uid)
+        assert liability is not None
+        liability.amount = Decimal("0.00")
+        await db.flush()
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            day_of_month=15,
+            amount=Decimal("500.00"),
+            liability_uid=liability_uid,
+        )
+
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 9, 15))
+
+        assert generated == []
+        rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
+        assert rule is None
 
     async def test_orphaned_rule_after_manual_liability_deletion_is_deactivated(
         self, db: AsyncSession

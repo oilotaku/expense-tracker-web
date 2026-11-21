@@ -15,11 +15,13 @@ from app.schemas.base import ApiInput, ApiSchema
 
 class RecurringRuleCreateRequest(ApiInput):
     account_uid: UUID
-    category_uid: UUID
+    category_uid: UUID | None = Field(
+        default=None, description="只有負債定期還款（帶 liability_uid）可省略，省略時記到「其他」"
+    )
     description: str = Field(max_length=255)
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     transaction_type: TransactionType
-    payment_method: str = Field(max_length=50)
+    payment_method: str = Field(default="", max_length=50)
     interval_unit: RecurringIntervalUnit = Field(
         default=RecurringIntervalUnit.MONTH, description="週期單位：week/month/year"
     )

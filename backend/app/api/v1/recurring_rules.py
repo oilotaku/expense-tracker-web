@@ -27,6 +27,7 @@ from app.schemas.recurring_rule import (
     RecurringRuleUpdateRequest,
 )
 from app.schemas.response import ApiResponse
+from app.services.liability_service import resolve_repayment_category
 
 router = APIRouter(prefix="/recurring-rules")
 
@@ -38,6 +39,7 @@ _ACCOUNT_NOT_FOUND_DETAIL = "帳戶不存在"
 _CATEGORY_NOT_FOUND_DETAIL = "分類不存在"
 _LIABILITY_NOT_FOUND_DETAIL = "負債不存在"
 _LIABILITY_REQUIRES_EXPENSE_DETAIL = "連結負債還款的規則，transaction_type 必須是 expense"
+_CATEGORY_REQUIRED_DETAIL = "請選擇分類"
 
 
 async def _ensure_account_owned(db: AsyncSession, account_uid: UUID, user_uid: UUID) -> None:
@@ -93,14 +95,21 @@ async def create_recurring_rule(
     payload: RecurringRuleCreateRequest, db: DbSession, current_user: CurrentUser
 ) -> ApiResponse[RecurringRuleResponse]:
     await _ensure_account_owned(db, payload.account_uid, current_user.user_uid)
-    await _ensure_category_owned(db, payload.category_uid, current_user.user_uid)
     _ensure_liability_requires_expense(payload.liability_uid, payload.transaction_type)
     if payload.liability_uid is not None:
         await _ensure_liability_owned(db, payload.liability_uid, current_user.user_uid)
+    if payload.category_uid is not None:
+        await _ensure_category_owned(db, payload.category_uid, current_user.user_uid)
+        category_uid = payload.category_uid
+    elif payload.liability_uid is not None:
+        # 分類選填只放寬給負債定期還款，未帶時同手動還款記到「其他」
+        category_uid = await resolve_repayment_category(db, current_user.user_uid, None)
+    else:
+        raise AppError(_CATEGORY_REQUIRED_DETAIL, response_code=422, status_code=422)
     rule = await RecurringRuleRepository(db).create(
         user_uid=current_user.user_uid,
         account_uid=payload.account_uid,
-        category_uid=payload.category_uid,
+        category_uid=category_uid,
         description=payload.description,
         amount=payload.amount,
         transaction_type=payload.transaction_type,
