@@ -33,6 +33,14 @@ class CategoryRepository:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
+    async def find_by_name(self, user_uid: UUID, name: str) -> Category | None:
+        stmt = select(Category).where(
+            Category.name == name,
+            Category.user_uid == user_uid,
+            Category.is_deleted.is_(False),
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
     async def create(
         self, user_uid: UUID, name: str, color: str | None = None, icon: str | None = None
     ) -> Category:

@@ -795,11 +795,10 @@ interface LiabilityRowProps {
 }
 
 /**
- * 負債清單單列：「還款」展開一列還款金額輸入，前端算出 `new_amount = amount - payment`
- * 後呼叫 `updateLiability`；後端 `amount` 欄位驗證 `gt=0`（→ backend/app/schemas/liability.py），
- * 還清會讓新金額落到 0 或以下，所以前端先擋（嚴格小於目前金額才可送出），並引導使用者改用
- * 「刪除」處理已還清的負債。「刪除」比照 accounts/page.tsx 走共用 `<ConfirmDialog>`（父層擁有
- * 對話框與 useDeleteLiabilityMutation，本列只負責觸發 onRequestDelete）。
+ * 負債清單單列：「還款」展開還款表單，呼叫 `/liabilities/{uid}/repay`（後端記一筆支出並扣減負債）。
+ * 還款金額可等於剩餘金額（全額還清）：負債保留、金額 0，本列改顯示「已還清」並隱藏還款與定期還款，
+ * 只留「刪除」。分類、支付方式選填，未選時後端記到「其他」、支付方式留空。「刪除」比照
+ * accounts/page.tsx 走共用 `<ConfirmDialog>`（父層擁有對話框與 useDeleteLiabilityMutation）。
  */
 // 定期還款設定表單的週期欄位範圍同 recurring/page.tsx（backend Field(ge=1, le=99)）。
 const RECURRING_INTERVAL_COUNT_MIN = 1
@@ -859,11 +858,11 @@ function LiabilityRecurringSection({ liability }: { liability: LiabilityResponse
     try {
       await createRecurringRule({
         account_uid: accountUid,
-        category_uid: categoryUid,
+        ...(categoryUid !== '' && { category_uid: categoryUid }),
         description: `${liability.name} 定期還款`,
         amount,
         transaction_type: 'expense',
-        payment_method: paymentMethod,
+        ...(paymentMethod.trim() !== '' && { payment_method: paymentMethod.trim() }),
         interval_unit: fieldset.intervalUnit,
         interval_count: fieldset.intervalCount,
         anchor_date: fieldset.anchorDate,
@@ -936,14 +935,13 @@ function LiabilityRecurringSection({ liability }: { liability: LiabilityResponse
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-text-secondary">分類</span>
+            <span className="text-sm text-text-secondary">分類（選填）</span>
             <select
-              required
               value={categoryUid}
               onChange={(event) => setCategoryUid(event.target.value)}
               className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
             >
-              <option value="">請選擇分類</option>
+              <option value="">不選（記到其他）</option>
               {(categories ?? []).map((category) => (
                 <option key={category.category_uid} value={category.category_uid}>
                   {category.name}
@@ -964,10 +962,9 @@ function LiabilityRecurringSection({ liability }: { liability: LiabilityResponse
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-text-secondary">支付方式</span>
+            <span className="text-sm text-text-secondary">支付方式（選填）</span>
             <input
               type="text"
-              required
               maxLength={50}
               placeholder="轉帳 / 信用卡…"
               value={paymentMethod}
@@ -1011,25 +1008,25 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
   const [paymentMethod, setPaymentMethod] = useState('')
 
   const currentAmount = Number(liability.amount)
+  const isPaidOff = currentAmount <= 0
   const payment = Number(paymentAmount)
   const hasPaymentInput = paymentAmount.trim() !== ''
   const isAmountValid =
-    hasPaymentInput && Number.isFinite(payment) && payment > 0 && payment < currentAmount
-  const isPaymentValid =
-    isAmountValid && accountUid !== '' && categoryUid !== '' && paymentMethod.trim() !== ''
+    hasPaymentInput && Number.isFinite(payment) && payment > 0 && payment <= currentAmount
+  const isPaymentValid = isAmountValid && accountUid !== ''
 
   async function handleRepay(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (!isPaymentValid) return
     try {
-      // 還款會建立一筆真實的支出交易（→ backend LiabilityService.record_manual_repayment），
-      // 需要帳戶/分類/支付方式才能入帳，不再只是前端算好新金額直接 PATCH（→ 與定期還款行為一致）
+      // 還款會建立一筆真實的支出交易（→ backend LiabilityService.record_manual_repayment）；
+      // 分類、支付方式未填就不帶，由後端記到「其他」、支付方式留空
       await repayLiability({
         liability_uid: liability.liability_uid,
         amount: paymentAmount,
         account_uid: accountUid,
-        category_uid: categoryUid,
-        payment_method: paymentMethod,
+        ...(categoryUid !== '' && { category_uid: categoryUid }),
+        ...(paymentMethod.trim() !== '' && { payment_method: paymentMethod.trim() }),
       }).unwrap()
       setPaymentAmount('')
       setPaymentMethod('')
@@ -1046,20 +1043,28 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
           <span className="font-medium text-text-primary">{liability.name}</span>
           <div className="flex gap-2 text-sm">
             {/* design-spec §2.3：金額語意色，負債會減損淨資產，語意同「支出」用 expense-700 */}
-            <span className="text-expense-700">{liability.amount}</span>
-            <span className="text-text-primary">{interestRateLabel(liability)}</span>
+            {isPaidOff ? (
+              <span className="rounded-full bg-income-100 px-2 text-income-700">已還清</span>
+            ) : (
+              <>
+                <span className="text-expense-700">{liability.amount}</span>
+                <span className="text-text-primary">{interestRateLabel(liability)}</span>
+              </>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 gap-1">
-          <button
-            type="button"
-            onClick={() => setIsRepaying((current) => !current)}
-            aria-expanded={isRepaying}
-            aria-label={`還款 ${liability.name}`}
-            className="min-h-11 rounded-md px-2 text-primary-600 hover:text-primary-700 md:min-h-8"
-          >
-            還款
-          </button>
+          {!isPaidOff && (
+            <button
+              type="button"
+              onClick={() => setIsRepaying((current) => !current)}
+              aria-expanded={isRepaying}
+              aria-label={`還款 ${liability.name}`}
+              className="min-h-11 rounded-md px-2 text-primary-600 hover:text-primary-700 md:min-h-8"
+            >
+              還款
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onRequestDelete(liability)}
@@ -1070,7 +1075,7 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
           </button>
         </div>
       </div>
-      {isRepaying && (
+      {isRepaying && !isPaidOff && (
         <form onSubmit={handleRepay} className="flex flex-wrap items-end gap-2" noValidate>
           <label className="flex flex-col gap-1">
             <span className="text-sm text-text-secondary">還款金額</span>
@@ -1101,14 +1106,14 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-text-secondary">分類</span>
+            <span className="text-sm text-text-secondary">分類（選填）</span>
             <select
               aria-label={`${liability.name} 分類`}
               value={categoryUid}
               onChange={(event) => setCategoryUid(event.target.value)}
               className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
             >
-              <option value="">請選擇分類</option>
+              <option value="">不選（記到其他）</option>
               {(categories ?? []).map((category) => (
                 <option key={category.category_uid} value={category.category_uid}>
                   {category.name}
@@ -1117,7 +1122,7 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-text-secondary">支付方式</span>
+            <span className="text-sm text-text-secondary">支付方式（選填）</span>
             <input
               type="text"
               maxLength={50}
@@ -1137,7 +1142,7 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
           </button>
           {hasPaymentInput && !isAmountValid && (
             <p role="alert" className="text-sm text-danger-700">
-              還款金額須大於 0 且小於目前金額；全部還清請改用「刪除」
+              還款金額須大於 0 且不能超過剩餘金額
             </p>
           )}
           {error && (
@@ -1147,7 +1152,7 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
           )}
         </form>
       )}
-      <LiabilityRecurringSection liability={liability} />
+      {!isPaidOff && <LiabilityRecurringSection liability={liability} />}
     </div>
   )
 }

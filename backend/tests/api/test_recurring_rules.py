@@ -416,3 +416,50 @@ async def test_deleting_account_pauses_its_recurring_rules(client: AsyncClient) 
     # 規則保留但暫停，使用者改選帳戶後可重新啟用；其他帳戶的規則不受影響
     assert items[rule_uids[account_uid]]["is_active"] is False
     assert items[rule_uids[other_account_uid]]["is_active"] is True
+
+
+async def test_create_liability_rule_without_category_and_payment_uses_other(
+    client: AsyncClient,
+) -> None:
+    """S-REPAY-06：定期還款規則不選分類、不填支付方式 → 記到「其他」、支付方式留空。"""
+    await _register_and_login(client, "recur-liability-nocat@example.com")
+    account_uid, _category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client)
+
+    res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": account_uid,
+            "description": "房貸 定期還款",
+            "amount": "10000.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-12-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    assert res.status_code == 201, res.text
+    categories = (await client.get("/api/v1/categories")).json()["data"]["items"]
+    other_uid = next(c["category_uid"] for c in categories if c["name"] == "其他")
+    assert res.json()["data"]["category_uid"] == other_uid
+    assert res.json()["data"]["payment_method"] == ""
+
+
+async def test_create_non_liability_rule_without_category_returns_422(
+    client: AsyncClient,
+) -> None:
+    """分類選填只放寬給負債定期還款；一般週期規則仍必填。"""
+    await _register_and_login(client, "recur-nocat-plain@example.com")
+    account_uid, _category_uid = await _make_account_and_category(client)
+
+    res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": account_uid,
+            "description": "房租",
+            "amount": "10000.00",
+            "transaction_type": "expense",
+            "payment_method": "轉帳",
+            "anchor_date": "2026-12-15",
+        },
+    )
+    assert res.status_code == 422

@@ -13,7 +13,7 @@
   recurring_rules）包在同一個 transaction 邊界內（→ BE-038）。
 - `liability_uid` 有值的規則（負債定期還款）：交易金額改為 `min(rule.amount, liability.amount)`，
   讀取負債時 `SELECT ... FOR UPDATE` 鎖列避免併發扣款算錯餘額；還清（金額等於負債剩餘金額）時
-  比照既有手動還款 UI 慣例軟刪負債與本規則（負債 `amount` 欄位 `gt=0` 不可設為 0）。
+  負債保留、金額歸 0（顯示「已還清」），本規則軟刪；負債已是 0 時不產生交易、直接軟刪規則。
 """
 
 from calendar import isleap, monthrange
@@ -95,12 +95,14 @@ class RecurringService:
         for rule in candidates:
             if not is_due(rule, target):
                 continue
-            generated.append(await self._generate_for_rule(rule, target, year_month))
+            transaction = await self._generate_for_rule(rule, target, year_month)
+            if transaction is not None:
+                generated.append(transaction)
         return generated
 
     async def _generate_for_rule(
         self, rule: RecurringRule, target: date, year_month: str
-    ) -> Transaction:
+    ) -> Transaction | None:
         # 交易日期＝規則到期日在 API_TZ 的當地午夜，轉存 UTC（內部層一律 UTC，→ CORE-043/044）
         transaction_date = to_utc(datetime.combine(target, time.min, tzinfo=API_TZ))
 
@@ -109,6 +111,12 @@ class RecurringService:
             liability: Liability | None = None
             if rule.liability_uid is not None:
                 liability = await self.liability_repo.get_for_update(rule.liability_uid)
+                if liability is not None and liability.amount <= 0:
+                    # 負債已還清：不產生 0 元交易，規則失去意義直接停用
+                    rule.is_deleted = True
+                    rule.updated_by = rule.user_uid
+                    await self.db.flush()
+                    return None
 
             amount = min(rule.amount, liability.amount) if liability is not None else rule.amount
 
