@@ -199,20 +199,23 @@ async def test_repay_liability_creates_expense_transaction_and_decreases_amount(
     assert items[0]["description"] == "信用卡 還款"
 
 
-async def test_repay_liability_amount_greater_than_or_equal_returns_422(
+async def _make_liability(client: AsyncClient, amount: str = "10000.00") -> str:
+    created = await client.post("/api/v1/liabilities", json={"name": "信用卡", "amount": amount})
+    return str(created.json()["data"]["liability_uid"])
+
+
+async def test_repay_liability_amount_greater_than_remaining_returns_422(
     client: AsyncClient,
 ) -> None:
+    """S-REPAY-03：超過剩餘金額擋下、不記交易。"""
     await _register_and_login(client, "liability-repay-2@example.com")
     account_uid, category_uid = await _make_account_and_category(client)
-    created = await client.post(
-        "/api/v1/liabilities", json={"name": "信用卡", "amount": "10000.00"}
-    )
-    liability_uid = created.json()["data"]["liability_uid"]
+    liability_uid = await _make_liability(client, "7400.00")
 
     res = await client.post(
         f"/api/v1/liabilities/{liability_uid}/repay",
         json={
-            "amount": "10000.00",
+            "amount": "7500.00",
             "account_uid": account_uid,
             "category_uid": category_uid,
             "payment_method": "轉帳",
@@ -222,6 +225,125 @@ async def test_repay_liability_amount_greater_than_or_equal_returns_422(
 
     transactions_res = await client.get("/api/v1/transactions")
     assert transactions_res.json()["data"]["items"] == []
+
+
+async def test_repay_liability_full_amount_marks_paid_off(client: AsyncClient) -> None:
+    """S-REPAY-01：全額還款 → 記支出、負債保留且金額 0。"""
+    await _register_and_login(client, "liability-payoff-1@example.com")
+    account_uid, category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client, "7400.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={
+            "amount": "7400.00",
+            "account_uid": account_uid,
+            "category_uid": category_uid,
+            "payment_method": "現金",
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["amount"] == "0.00"
+
+    list_res = await client.get("/api/v1/liabilities")
+    items = list_res.json()["data"]["items"]
+    assert [(i["liability_uid"], i["amount"]) for i in items] == [(liability_uid, "0.00")]
+
+    transactions = (await client.get("/api/v1/transactions")).json()["data"]["items"]
+    assert len(transactions) == 1
+    assert transactions[0]["amount"] == "7400.00"
+    assert transactions[0]["transaction_type"] == "expense"
+
+
+async def test_repay_full_amount_deactivates_recurring_rule(client: AsyncClient) -> None:
+    """S-REPAY-01：手動全額還清後，綁定的定期還款規則一起停用。"""
+    await _register_and_login(client, "liability-payoff-2@example.com")
+    account_uid, category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client, "5000.00")
+    rule_res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": account_uid,
+            "category_uid": category_uid,
+            "description": "信用卡 定期還款",
+            "amount": "1000.00",
+            "transaction_type": "expense",
+            "payment_method": "轉帳",
+            "anchor_date": "2026-12-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    rule_uid = rule_res.json()["data"]["recurring_rule_uid"]
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "5000.00", "account_uid": account_uid, "category_uid": category_uid},
+    )
+    assert res.status_code == 200
+
+    assert (await client.get(f"/api/v1/recurring-rules/{rule_uid}")).status_code == 404
+
+
+async def test_repay_paid_off_liability_returns_422(client: AsyncClient) -> None:
+    """S-REPAY-05：已還清的負債再還款 → 回錯誤、不記交易。"""
+    await _register_and_login(client, "liability-payoff-3@example.com")
+    account_uid, category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client, "100.00")
+    body = {"amount": "100.00", "account_uid": account_uid, "category_uid": category_uid}
+    first = await client.post(f"/api/v1/liabilities/{liability_uid}/repay", json=body)
+    assert first.status_code == 200
+
+    again = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay", json={**body, "amount": "1.00"}
+    )
+    assert again.status_code == 422
+    assert "已還清" in again.json()["detail"]
+
+    transactions = (await client.get("/api/v1/transactions")).json()["data"]["items"]
+    assert len(transactions) == 1
+
+
+async def test_repay_without_category_and_payment_method_uses_other(
+    client: AsyncClient,
+) -> None:
+    """S-REPAY-06：不選分類、不填支付方式 → 記到「其他」、支付方式留空。"""
+    await _register_and_login(client, "liability-payoff-4@example.com")
+    account_uid, _category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client, "7400.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "1000.00", "account_uid": account_uid},
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["amount"] == "6400.00"
+
+    categories = (await client.get("/api/v1/categories")).json()["data"]["items"]
+    other_uid = next(c["category_uid"] for c in categories if c["name"] == "其他")
+    transactions = (await client.get("/api/v1/transactions")).json()["data"]["items"]
+    assert len(transactions) == 1
+    assert transactions[0]["category_uid"] == other_uid
+    assert transactions[0]["payment_method"] == ""
+
+
+async def test_repay_without_category_when_other_deleted_returns_422(
+    client: AsyncClient,
+) -> None:
+    """S-REPAY-07：「其他」分類被刪 → 提示請選擇分類、不記交易。"""
+    await _register_and_login(client, "liability-payoff-5@example.com")
+    account_uid, _category_uid = await _make_account_and_category(client)
+    categories = (await client.get("/api/v1/categories")).json()["data"]["items"]
+    other_uid = next(c["category_uid"] for c in categories if c["name"] == "其他")
+    assert (await client.delete(f"/api/v1/categories/{other_uid}")).status_code == 200
+    liability_uid = await _make_liability(client, "7400.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "1000.00", "account_uid": account_uid},
+    )
+    assert res.status_code == 422
+    assert "請選擇分類" in res.json()["detail"]
+    assert (await client.get("/api/v1/transactions")).json()["data"]["items"] == []
 
 
 async def test_repay_liability_with_others_account_returns_404(client: AsyncClient) -> None:

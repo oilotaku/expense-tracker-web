@@ -111,7 +111,13 @@ struct AssetsView: View {
                 Text("年利率 \(l.interest_rate.map { MoneyFormat.plain($0.value) + "%" } ?? "—")")
                     .font(.caption).foregroundStyle(Theme.textSecondary)
                 Spacer()
-                Text(MoneyFormat.number(l.amount.value)).font(.body.monospacedDigit()).foregroundStyle(Theme.expense).lineLimit(1).layoutPriority(1)
+                if l.amount.value <= 0 {
+                    Text("已還清").font(.caption.weight(.semibold)).foregroundStyle(Theme.income)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Theme.income.opacity(0.15), in: Capsule())
+                } else {
+                    Text(MoneyFormat.number(l.amount.value)).font(.body.monospacedDigit()).foregroundStyle(Theme.expense).lineLimit(1).layoutPriority(1)
+                }
             }
             if let p = plan {
                 HStack {
@@ -128,8 +134,10 @@ struct AssetsView: View {
                 .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 10))
             }
             HStack(spacing: 16) {
-                Button("還款") { repaying = l }
-                if plan == nil { Button("定期還款") { planning = l } }
+                if l.amount.value > 0 {
+                    Button("還款") { repaying = l }
+                    if plan == nil { Button("定期還款") { planning = l } }
+                }
                 Button("編輯") { editingLiability = l }
                 Spacer()
             }
@@ -354,10 +362,10 @@ private struct RepayFormView: View {
                     LabeledContent("目前金額", value: MoneyFormat.number(liability.amount.value))
                     TextField("還款金額", text: $amount).keyboardType(.decimalPad)
                     AccountPicker(selection: $accountUID)
-                    CategoryPicker(selection: $categoryUID)
+                    CategoryPicker(label: "分類（選填）", noneLabel: "不選（記到其他）", selection: $categoryUID)
                     PaymentMethodField(text: $paymentMethod)
                 } footer: {
-                    Text("還款金額須大於 0 且小於目前金額；全部還清請改用「刪除」。會同時記一筆支出。")
+                    Text("可輸入剩餘金額全額還清（之後顯示「已還清」）。分類、支付方式選填。會同時記一筆支出。")
                 }
                 if let error { Text(error).foregroundStyle(Theme.danger) }
             }
@@ -374,15 +382,15 @@ private struct RepayFormView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        guard let a = MoneyFormat.parseAmount(amount), a > 0, a < liability.amount.value else {
-            error = "還款金額須大於 0 且小於目前金額"
+        guard let a = MoneyFormat.parseAmount(amount), a > 0, a <= liability.amount.value else {
+            error = "還款金額須大於 0 且不能超過剩餘金額"
             return
         }
-        guard let accountUID, let categoryUID, !paymentMethod.isEmpty else { error = "帳戶、分類、支付方式都必填"; return }
+        guard let accountUID else { error = "請選擇扣款帳戶"; return }
         do {
             let _: Liability = try await APIClient.shared.post(
                 "/liabilities/\(liability.liability_uid.uuidString)/repay",
-                LiabilityRepayRequest(amount: Money(a), account_uid: accountUID, category_uid: categoryUID, payment_method: paymentMethod))
+                LiabilityRepayRequest(amount: Money(a), account_uid: accountUID, category_uid: categoryUID, payment_method: paymentMethod.trimmingCharacters(in: .whitespaces)))
             state.didChange()
             await onSaved()
             dismiss()

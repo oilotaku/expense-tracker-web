@@ -79,8 +79,9 @@ export interface LiabilityRepayRequest {
   liability_uid: string
   amount: string
   account_uid: string
-  category_uid: string
-  payment_method: string
+  // 選填：未帶時後端記到使用者的「其他」分類、支付方式存空字串
+  category_uid?: string
+  payment_method?: string
 }
 
 export interface NetWorthAssetItem {

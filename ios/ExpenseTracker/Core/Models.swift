@@ -249,10 +249,11 @@ struct LiabilityWrite: Encodable {
     let interest_rate: Money?
 }
 
+/// 分類選填：nil 時不送（synthesized encodeIfPresent），後端記到「其他」；支付方式可為空字串。
 struct LiabilityRepayRequest: Encodable {
     let amount: Money
     let account_uid: UUID
-    let category_uid: UUID
+    let category_uid: UUID?
     let payment_method: String
 }
 
@@ -311,7 +312,8 @@ struct RecurringRule: Codable, Hashable, Identifiable {
 
 struct RecurringRuleWrite: Encodable {
     let account_uid: UUID
-    let category_uid: UUID
+    /// 只有負債定期還款可為 nil（後端記到「其他」）；PATCH 時 nil 代表不改。
+    let category_uid: UUID?
     let description: String
     let amount: Money
     let transaction_type: TransactionType

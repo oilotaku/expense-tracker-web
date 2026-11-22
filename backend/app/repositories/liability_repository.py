@@ -70,17 +70,13 @@ class LiabilityRepository:
     ) -> bool:
         """套用一筆還款金額；呼叫端保證 `0 < payment <= liability.amount`。
 
-        還清（`payment == liability.amount`）時軟刪負債（`amount` 欄位 `gt=0` 不可設為 0，
-        比照既有手動還款 UI 慣例：全部還清改用刪除）。回傳是否已還清。
+        還清時負債保留、金額歸 0（前端顯示「已還清」），不軟刪；新增/編輯負債仍要求 `amount > 0`，
+        0 只能由還款產生。回傳是否已還清。
         """
-        paid_off = payment == liability.amount
-        if paid_off:
-            liability.is_deleted = True
-        else:
-            liability.amount -= payment
+        liability.amount -= payment
         liability.updated_by = updated_by
         await self.db.flush()
-        return paid_off
+        return liability.amount == 0
 
     async def update_fields(
         self,

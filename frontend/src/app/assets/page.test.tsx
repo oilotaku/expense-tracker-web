@@ -469,17 +469,88 @@ describe('AssetsPage', () => {
     })
   })
 
-  it('負債還款金額大於等於目前金額時，前端擋下不送出並顯示提示改用刪除', () => {
+  it('S-REPAY-03 負債還款金額超過剩餘金額時，前端擋下不送出並顯示提示', () => {
+    render(<AssetsPage />)
+
+    fireEvent.click(screen.getByLabelText('還款 房貸'))
+    fireEvent.change(screen.getByLabelText('房貸 還款金額'), { target: { value: '2000001' } })
+
+    expect(screen.getByRole('button', { name: '確認還款' })).toBeDisabled()
+    expect(screen.getByText('還款金額須大於 0 且不能超過剩餘金額')).toBeInTheDocument()
+    expect(repayLiability).not.toHaveBeenCalled()
+  })
+
+  it('S-REPAY-01 負債還款金額等於剩餘金額（全額還清）可以送出', async () => {
+    useListAccountOptionsQuery.mockReturnValue({ data: [{ account_uid: 'acc1', name: '銀行帳戶' }] })
     render(<AssetsPage />)
 
     fireEvent.click(screen.getByLabelText('還款 房貸'))
     fireEvent.change(screen.getByLabelText('房貸 還款金額'), { target: { value: '2000000' } })
+    fireEvent.change(screen.getByLabelText('房貸 扣款帳戶'), { target: { value: 'acc1' } })
 
-    expect(screen.getByRole('button', { name: '確認還款' })).toBeDisabled()
-    expect(
-      screen.getByText('還款金額須大於 0 且小於目前金額；全部還清請改用「刪除」'),
-    ).toBeInTheDocument()
-    expect(repayLiability).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '確認還款' }))
+    })
+
+    expect(repayLiability).toHaveBeenCalledExactlyOnceWith({
+      liability_uid: 'l1',
+      amount: '2000000',
+      account_uid: 'acc1',
+    })
+  })
+
+  it('S-REPAY-06 還款不選分類、不填支付方式也能送出，不帶這兩個欄位', async () => {
+    useListAccountOptionsQuery.mockReturnValue({ data: [{ account_uid: 'acc1', name: '銀行帳戶' }] })
+    useListCategoryOptionsQuery.mockReturnValue({ data: [{ category_uid: 'cat1', name: '還款' }] })
+    render(<AssetsPage />)
+
+    fireEvent.click(screen.getByLabelText('還款 房貸'))
+    fireEvent.change(screen.getByLabelText('房貸 還款金額'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByLabelText('房貸 扣款帳戶'), { target: { value: 'acc1' } })
+    expect(screen.getByRole('option', { name: '不選（記到其他）' })).toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '確認還款' }))
+    })
+
+    const payload = repayLiability.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(payload).toEqual({ liability_uid: 'l1', amount: '1000', account_uid: 'acc1' })
+    expect('category_uid' in payload).toBe(false)
+    expect('payment_method' in payload).toBe(false)
+  })
+
+  it('S-REPAY-01 金額 0 的負債顯示「已還清」，隱藏還款與定期還款，保留刪除', () => {
+    useListLiabilitiesQuery.mockReturnValue({
+      data: { items: [{ ...LIABILITY, amount: '0.00' }], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    render(<AssetsPage />)
+
+    expect(screen.getByText('已還清')).toBeInTheDocument()
+    expect(screen.queryByLabelText('還款 房貸')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '設定定期還款' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('刪除 房貸')).toBeInTheDocument()
+  })
+
+  it('S-REPAY-06 設定定期還款不選分類、不填支付方式也能送出', async () => {
+    useListAccountOptionsQuery.mockReturnValue({ data: [{ account_uid: 'acc1', name: '銀行帳戶' }] })
+    render(<AssetsPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: '設定定期還款' }))
+    fireEvent.change(screen.getByLabelText('扣款帳戶'), { target: { value: 'acc1' } })
+    fireEvent.change(screen.getByLabelText('每期還款金額'), { target: { value: '30000' } })
+    fireEvent.change(screen.getByLabelText('起算日'), { target: { value: '2026-09-15' } })
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '確認設定' }))
+    })
+
+    expect(createRecurringRule).toHaveBeenCalledOnce()
+    const payload = createRecurringRule.mock.calls[0]?.[0] as Record<string, unknown>
+    expect('category_uid' in payload).toBe(false)
+    expect('payment_method' in payload).toBe(false)
+    expect(payload['liability_uid']).toBe('l1')
   })
 
   it('刪除負債走 ConfirmDialog：點刪除按鈕開對話框，確認後才呼叫 deleteLiability', async () => {
@@ -516,9 +587,9 @@ describe('AssetsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '設定定期還款' }))
     fireEvent.change(screen.getByLabelText('扣款帳戶'), { target: { value: 'acc1' } })
-    fireEvent.change(screen.getByLabelText('分類'), { target: { value: 'cat1' } })
+    fireEvent.change(screen.getByLabelText('分類（選填）'), { target: { value: 'cat1' } })
     fireEvent.change(screen.getByLabelText('每期還款金額'), { target: { value: '30000' } })
-    fireEvent.change(screen.getByLabelText('支付方式'), { target: { value: '轉帳' } })
+    fireEvent.change(screen.getByLabelText('支付方式（選填）'), { target: { value: '轉帳' } })
     fireEvent.change(screen.getByLabelText('起算日'), { target: { value: '2026-09-15' } })
 
     await act(async () => {

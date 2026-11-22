@@ -129,7 +129,8 @@ async def repay_liability(
     current_user: CurrentUser,
 ) -> ApiResponse[LiabilityResponse]:
     await _ensure_account_owned(db, payload.account_uid, current_user.user_uid)
-    await _ensure_category_owned(db, payload.category_uid, current_user.user_uid)
+    if payload.category_uid is not None:
+        await _ensure_category_owned(db, payload.category_uid, current_user.user_uid)
     liability, _transaction = await LiabilityService(db).record_manual_repayment(
         liability_uid=liability_uid,
         user_uid=current_user.user_uid,
