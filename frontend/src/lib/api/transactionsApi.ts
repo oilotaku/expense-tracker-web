@@ -78,6 +78,9 @@ export interface TransferResponse {
 
 export interface TransactionListFilter {
   category_uid?: string
+  // 後端篩選（task-002）：帶 account_uid 時轉帳只回該帳戶那一側
+  account_uid?: string
+  transaction_type?: TransactionType
   date_from?: string
   date_to?: string
   limit?: number

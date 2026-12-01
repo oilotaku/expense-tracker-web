@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TransactionList } from './TransactionList'
+import type {
+  TransactionListFilter,
+  TransactionListResponse,
+  TransactionResponse,
+} from '@/lib/api/transactionsApi'
 
 // 同 TransactionFormDialog.test.tsx 既有慣例：msw 尚未涵蓋這種「mock RTK hook 回傳值」的
 // page/component 層測試（真實 HTTP mock 走各自的 lib/api/<feature>Api.test.ts），直接 mock 兩個
@@ -211,31 +216,128 @@ describe('TransactionList', () => {
       category_uid: 'c1',
       date_from: '2026-08-01T00:00:00+08:00',
       date_to: '2026-08-31T23:59:59+08:00',
-      limit: 100,
+      limit: 50,
+      offset: 0,
     })
   })
 
-  it('帳戶 / 類型篩選在前端過濾掉不符合的項目（後端查詢參數不支援這兩個欄位）', () => {
-    useListTransactionsQuery.mockReturnValue({
-      data: {
-        items: [
-          SAMPLE_TRANSACTION,
-          { ...SAMPLE_TRANSACTION, transaction_uid: 't2', description: '薪水', transaction_type: 'income' },
-        ],
-        total: 2,
-      },
-      isLoading: false,
-      error: undefined,
+  describe('載入更多與後端篩選', () => {
+    // 假後端：依 limit / offset / 篩選參數回對應切片（型別取自 transactionsApi 的回應型別）。
+    let backend: TransactionResponse[]
+
+    function makeTransaction(index: number, overrides: Partial<TransactionResponse> = {}): TransactionResponse {
+      return {
+        transaction_uid: `t${index}`,
+        account_uid: 'a1',
+        category_uid: 'c1',
+        transaction_date: '2026-08-25T09:30:00+08:00',
+        description: `項目${index}`,
+        amount: '10.00',
+        transaction_type: 'expense',
+        payment_method: '現金',
+        tags: [],
+        transfer_group_uid: null,
+        transfer_direction: null,
+        transfer_counterpart_account_uid: null,
+        ...overrides,
+      }
+    }
+
+    function fakeList(args: TransactionListFilter | undefined): TransactionListResponse {
+      const filtered = backend.filter(
+        (t) =>
+          (!args?.account_uid || t.account_uid === args.account_uid) &&
+          (!args?.transaction_type || t.transaction_type === args.transaction_type),
+      )
+      const offset = args?.offset ?? 0
+      const limit = args?.limit ?? 20
+      return { items: filtered.slice(offset, offset + limit), total: filtered.length }
+    }
+
+    beforeEach(() => {
+      backend = Array.from({ length: 120 }, (_, i) => makeTransaction(i + 1))
+      useListTransactionsQuery.mockReset().mockImplementation((args: TransactionListFilter | undefined) => ({
+        data: fakeList(args),
+        isLoading: false,
+        error: undefined,
+      }))
     })
-    render(<TransactionList />)
-    const table = within(screen.getByRole('table'))
-    expect(table.getByText('午餐')).toBeInTheDocument()
-    expect(table.getByText('薪水')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('類型'), { target: { value: 'income' } })
+    // 不用 getAllByRole：上百列時角色查詢很慢，直接數 tbody 的列。
+    function tableRows(): HTMLElement[] {
+      return Array.from(document.querySelectorAll<HTMLElement>('table tbody tr'))
+    }
 
-    expect(table.queryByText('午餐')).not.toBeInTheDocument()
-    expect(table.getByText('薪水')).toBeInTheDocument()
+    it('S120-07 後端有 120 筆：先顯示 50 筆與「載入更多」，按兩次後 120 筆且按鈕消失', () => {
+      render(<TransactionList />)
+      expect(tableRows()).toHaveLength(50)
+
+      fireEvent.click(screen.getByRole('button', { name: '載入更多' }))
+      expect(tableRows()).toHaveLength(100)
+      expect(useListTransactionsQuery).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 50 }))
+
+      fireEvent.click(screen.getByRole('button', { name: '載入更多' }))
+      expect(tableRows()).toHaveLength(120)
+      expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+    }, 30000) // 桌機表格 + 行動卡片兩棵樹共 240 列，Pi 上渲染較慢
+
+    it('S120-07 載入更多按鈕符合 44px 觸控下限', () => {
+      render(<TransactionList />)
+      const button = screen.getByRole('button', { name: '載入更多' })
+      expect(button).toHaveClass('min-h-11')
+      expect(button).toHaveClass('min-w-11')
+    })
+
+    it('S120-08 選帳戶後請求帶 account_uid 且 offset=0，畫面不殘留前一個條件載入的列', () => {
+      backend = [
+        ...Array.from({ length: 55 }, (_, i) => makeTransaction(i + 1)),
+        ...Array.from({ length: 5 }, (_, i) => makeTransaction(100 + i, { account_uid: 'a2', description: `銀行項目${i}` })),
+      ]
+      render(<TransactionList />)
+      fireEvent.click(screen.getByRole('button', { name: '載入更多' }))
+      expect(tableRows()).toHaveLength(60)
+      expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+
+      fireEvent.change(screen.getByLabelText('帳戶'), { target: { value: 'a2' } })
+
+      const lastArgs = useListTransactionsQuery.mock.calls.at(-1)?.[0]
+      expect(lastArgs).toMatchObject({ account_uid: 'a2', offset: 0, limit: 50 })
+      expect(tableRows()).toHaveLength(5)
+      expect(within(screen.getByRole('table')).queryByText('項目1')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+    })
+
+    it('S120-09 選「收入」後請求帶 transaction_type=income', () => {
+      render(<TransactionList />)
+
+      fireEvent.change(screen.getByLabelText('類型'), { target: { value: 'income' } })
+
+      const lastArgs = useListTransactionsQuery.mock.calls.at(-1)?.[0]
+      expect(lastArgs).toMatchObject({ transaction_type: 'income', offset: 0 })
+    })
+
+    it('載入第二頁後刪除一筆：沒有重複列，筆數正確', async () => {
+      backend = Array.from({ length: 60 }, (_, i) => makeTransaction(i + 1))
+      deleteTransaction.mockImplementation((uid: string) => {
+        backend = backend.filter((t) => t.transaction_uid !== uid)
+        return { unwrap: () => Promise.resolve(undefined) }
+      })
+      const { rerender } = render(<TransactionList />)
+      fireEvent.click(screen.getByRole('button', { name: '載入更多' }))
+      expect(tableRows()).toHaveLength(60)
+
+      fireEvent.click(within(tableRows()[0]!).getByLabelText('刪除'))
+      await act(async () => {
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '確認' }))
+      })
+      rerender(<TransactionList />)
+
+      const rows = tableRows()
+      expect(rows).toHaveLength(59)
+      const texts = rows.map((row) => row.textContent?.match(/項目\d+/)?.[0])
+      expect(new Set(texts).size).toBe(59)
+      expect(texts).not.toContain('項目1')
+    })
   })
 
   it('點列開啟編輯表單並預帶既有值', () => {
