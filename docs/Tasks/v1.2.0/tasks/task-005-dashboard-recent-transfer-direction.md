@@ -1,7 +1,7 @@
 ---
 id: task-005
 title: 總覽最近交易的轉帳列分出轉入與轉出（前端）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-003]
 affected_files:

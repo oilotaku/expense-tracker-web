@@ -1,7 +1,7 @@
 ---
 id: task-007
 title: iOS 金額與離線邏輯抽成可測試的純邏輯並補測試
-status: pending
+status: in_progress
 parallel: true
 depends_on: []
 affected_files:

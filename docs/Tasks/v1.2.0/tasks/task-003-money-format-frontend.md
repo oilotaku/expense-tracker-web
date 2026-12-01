@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端）
-status: in_progress
+status: done
 parallel: true
 depends_on: []
 affected_files:
@@ -33,11 +33,11 @@ rules: [rules/10-frontend/05-components.md, rules/10-frontend/06-rwd.md, rules/1
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/utils/format.test.ts` 全綠，測試名稱含情境編號：S120-11（`1234567` + `TWD` → 含 `1,234,567`）、S120-12（`31.70` + `USD` → `31.70`；`1234.50` + `TWD` → `1,235`）；另含負數、0、無法解析字串原樣輸出
-- [ ] 元件測試：交易清單手機卡與帳戶卡各有一個斷言畫面出現千分位金額（S120-11）
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠；`git diff --exit-code` 在 build 後無差異
-- [ ] `grep -rn "toLocaleString" frontend/src --include=*.tsx | grep -v admin/page.tsx` 無結果（金額只剩一個入口）
-- [ ] `[ -f docs/Rules/01-money-format.md ] && grep -q "PROJ-001" docs/Rules/01-money-format.md && grep -q "01-money-format.md" AGENTS.md`
+- [x] `npm run test -- --run src/utils/format.test.ts` 全綠，測試名稱含情境編號：S120-11（`1234567` + `TWD` → 含 `1,234,567`）、S120-12（`31.70` + `USD` → `31.70`；`1234.50` + `TWD` → `1,235`）；另含負數、0、無法解析字串原樣輸出
+- [x] 元件測試：交易清單手機卡與帳戶卡各有一個斷言畫面出現千分位金額（S120-11）
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠；`git diff --exit-code` 在 build 後無差異
+- [x] `grep -rn "toLocaleString" frontend/src --include=*.tsx | grep -v admin/page.tsx` 無結果（金額只剩一個入口）
+- [x] `[ -f docs/Rules/01-money-format.md ] && grep -q "PROJ-001" docs/Rules/01-money-format.md && grep -q "01-money-format.md" AGENTS.md`
 
 ## 必讀檔（Just-in-time）
 
