@@ -120,7 +120,13 @@ function overspentAmountLabel(remainingAmount: string): string {
 }
 
 function meterText(state: BudgetMeterState, percent: number, remainingAmount: string): string {
-  if (state === 'danger') return `已超支 ${formatAmount(overspentAmountLabel(remainingAmount))}`
+  if (state === 'danger') {
+    const overspent = overspentAmountLabel(remainingAmount)
+    // TWD 四捨五入到整數：超支有值但不到 0.5 元時 formatAmount 會是 NT$0，改用「不到 NT$1」。
+    const value = Number(overspent)
+    if (Number.isFinite(value) && value > 0 && value < 0.5) return '已超支（不到 NT$1）'
+    return `已超支 ${formatAmount(overspent)}`
+  }
   return `已使用 ${Math.round(percent)}%`
 }
 

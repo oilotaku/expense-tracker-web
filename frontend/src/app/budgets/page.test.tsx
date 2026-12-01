@@ -211,6 +211,30 @@ describe('BudgetsPage', () => {
     expect(meterText).toHaveAttribute('role', 'alert')
   })
 
+  it.each([
+    ['AD-017 超支 0.40（四捨五入為 0）：顯示「已超支（不到 NT$1）」', '3000.40', '-0.40', '已超支（不到 NT$1）'],
+    ['AD-017 超支 500：仍顯示「已超支 NT$500」', '3500.00', '-500.00', '已超支 NT$500'],
+  ])('%s', (_name, spent, remaining, expected) => {
+    useGetBudgetSummaryQuery.mockReturnValue({
+      data: {
+        budget_uid: 'b1',
+        category_uid: 'c1',
+        period_type: 'monthly',
+        limit_amount: '3000.00',
+        spent_amount: spent,
+        remaining_amount: remaining,
+        is_over_budget: true,
+      },
+      isLoading: false,
+      error: undefined,
+    })
+    render(<BudgetsPage />)
+
+    const text = screen.getByRole('alert')
+    expect(text).toHaveTextContent(expected)
+    if (remaining === '-0.40') expect(text).not.toHaveTextContent('已超支 NT$0')
+  })
+
   it('點編輯展開上限金額輸入框，修改後 blur 呼叫 updateBudget（task-039）', async () => {
     useGetBudgetSummaryQuery.mockReturnValue({
       data: {
