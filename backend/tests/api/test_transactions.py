@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from httpx import AsyncClient
@@ -58,6 +59,35 @@ async def _account_balance(client: AsyncClient, account_uid: str) -> str:
     res = await client.get(f"/api/v1/accounts/{account_uid}")
     balance: str = res.json()["data"]["balance"]
     return balance
+
+
+async def _create_list_transaction(
+    client: AsyncClient,
+    *,
+    account_uid: str,
+    category_uid: str,
+    transaction_date: str,
+    transaction_type: str,
+    description: str,
+) -> None:
+    res = await client.post(
+        "/api/v1/transactions",
+        json={
+            "account_uid": account_uid,
+            "category_uid": category_uid,
+            "transaction_date": transaction_date,
+            "description": description,
+            "amount": "10.00",
+            "transaction_type": transaction_type,
+            "payment_method": "現金",
+        },
+    )
+    assert res.status_code == 201
+
+
+def _transaction_date(day_offset: int) -> str:
+    transaction_date = datetime(2026, 1, 1) + timedelta(days=day_offset)
+    return transaction_date.strftime("%Y-%m-%dT12:00:00+08:00")
 
 
 async def _create_transfer(
@@ -862,3 +892,167 @@ async def test_create_transfer_pricing_unavailable_returns_424(client: AsyncClie
         },
     )
     assert res.status_code == 424
+
+
+async def test_s120_08_list_filtered_by_account_uid_covers_all_pages(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-list-account-pages@example.com")
+    account_a_uid = await _create_account(client, "帳戶 A")
+    account_b_uid = await _create_account(client, "帳戶 B")
+    category_uid = (await _list_category_uids(client))["其他"]
+
+    for index in range(3):
+        await _create_list_transaction(
+            client,
+            account_uid=account_b_uid,
+            category_uid=category_uid,
+            transaction_date=_transaction_date(index),
+            transaction_type="expense",
+            description=f"帳戶 B 支出 {index}",
+        )
+    for index in range(60):
+        await _create_list_transaction(
+            client,
+            account_uid=account_a_uid,
+            category_uid=category_uid,
+            transaction_date=_transaction_date(index + 10),
+            transaction_type="expense",
+            description=f"帳戶 A 交易 {index}",
+        )
+
+    res = await client.get(
+        "/api/v1/transactions", params={"account_uid": account_b_uid, "limit": 50}
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert len(data["items"]) == 3
+    assert data["total"] == 3
+    assert {item["account_uid"] for item in data["items"]} == {account_b_uid}
+
+
+async def test_s120_09_list_filtered_by_transaction_type_covers_all_pages(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-list-type-pages@example.com")
+    account_uid = await _create_account(client)
+    categories = await _list_category_uids(client)
+
+    for index in range(4):
+        await _create_list_transaction(
+            client,
+            account_uid=account_uid,
+            category_uid=categories["薪資"],
+            transaction_date=_transaction_date(index),
+            transaction_type="income",
+            description=f"收入 {index}",
+        )
+    for index in range(55):
+        await _create_list_transaction(
+            client,
+            account_uid=account_uid,
+            category_uid=categories["其他"],
+            transaction_date=_transaction_date(index + 10),
+            transaction_type="expense",
+            description=f"支出 {index}",
+        )
+
+    res = await client.get(
+        "/api/v1/transactions", params={"transaction_type": "income", "limit": 50}
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert len(data["items"]) == 4
+    assert data["total"] == 4
+    assert {item["transaction_type"] for item in data["items"]} == {"income"}
+
+
+async def test_list_filtered_by_account_uid_and_transaction_type_together(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-list-account-type@example.com")
+    account_a_uid = await _create_account(client, "帳戶 A")
+    account_b_uid = await _create_account(client, "帳戶 B")
+    categories = await _list_category_uids(client)
+
+    await _create_list_transaction(
+        client,
+        account_uid=account_a_uid,
+        category_uid=categories["薪資"],
+        transaction_date=_transaction_date(0),
+        transaction_type="income",
+        description="符合條件",
+    )
+    await _create_list_transaction(
+        client,
+        account_uid=account_a_uid,
+        category_uid=categories["其他"],
+        transaction_date=_transaction_date(1),
+        transaction_type="expense",
+        description="類型不符",
+    )
+    await _create_list_transaction(
+        client,
+        account_uid=account_b_uid,
+        category_uid=categories["薪資"],
+        transaction_date=_transaction_date(2),
+        transaction_type="income",
+        description="帳戶不符",
+    )
+
+    res = await client.get(
+        "/api/v1/transactions",
+        params={"account_uid": account_a_uid, "transaction_type": "income"},
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["account_uid"] == account_a_uid
+    assert data["items"][0]["transaction_type"] == "income"
+
+
+async def test_list_filtered_by_other_users_account_uid_returns_empty(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-list-account-owner-a@example.com")
+    account_uid = await _create_account(client)
+
+    await _register_and_login(client, "tx-list-account-owner-b@example.com")
+    own_account_uid = await _create_account(client)
+    category_uids = await _list_category_uids(client)
+    await _create_list_transaction(
+        client,
+        account_uid=own_account_uid,
+        category_uid=next(iter(category_uids.values())),
+        transaction_date=_transaction_date(0),
+        transaction_type="expense",
+        description="乙自己的交易",
+    )
+    res = await client.get("/api/v1/transactions", params={"account_uid": account_uid})
+
+    assert res.status_code == 200
+    assert res.json()["data"]["items"] == []
+    assert res.json()["data"]["total"] == 0
+
+
+async def test_list_filtered_by_account_uid_returns_only_that_side_of_transfer(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-list-transfer-account-side@example.com")
+    account_a_uid = await _create_account(client, "帳戶 A")
+    account_b_uid = await _create_account(client, "帳戶 B")
+    await _create_transfer(client, from_account_uid=account_a_uid, to_account_uid=account_b_uid)
+
+    account_a_res = await client.get("/api/v1/transactions", params={"account_uid": account_a_uid})
+    account_b_res = await client.get("/api/v1/transactions", params={"account_uid": account_b_uid})
+    assert account_a_res.status_code == 200
+    assert account_b_res.status_code == 200
+    account_a_items = account_a_res.json()["data"]["items"]
+    account_b_items = account_b_res.json()["data"]["items"]
+    assert len(account_a_items) == 1
+    assert len(account_b_items) == 1
+    assert account_a_items[0]["account_uid"] == account_a_uid
+    assert account_a_items[0]["transfer_direction"] == "out"
+    assert account_b_items[0]["account_uid"] == account_b_uid
+    assert account_b_items[0]["transfer_direction"] == "in"
