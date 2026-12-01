@@ -355,7 +355,7 @@ describe('AssetsPage', () => {
 
   it('金融資產清單顯示本金，null 時顯示 em dash', () => {
     render(<AssetsPage />)
-    expect(screen.getByText('400000.00')).toBeInTheDocument()
+    expect(screen.getByText('400,000')).toBeInTheDocument()
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 
@@ -390,7 +390,7 @@ describe('AssetsPage', () => {
   it('負債清單顯示名稱、金額與利率', () => {
     render(<AssetsPage />)
     expect(screen.getByText('房貸')).toBeInTheDocument()
-    expect(screen.getByText('2000000.00')).toBeInTheDocument()
+    expect(screen.getByText('2,000,000')).toBeInTheDocument()
     expect(screen.getByText('2.10%')).toBeInTheDocument()
   })
 

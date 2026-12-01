@@ -19,6 +19,7 @@ import {
   type BudgetPeriodType,
   type BudgetResponse,
 } from '@/lib/api/budgetsApi'
+import { formatAmount, formatMoney } from '@/utils/format'
 
 // 同 TransactionForm.tsx / TransactionList.tsx（FE-029）：錯誤處理必用型別收窄，禁 `error as any`。
 // 本 task（task-023）affected_files 只列 app/budgets/page.tsx / page.test.tsx，依 design-spec §9.5
@@ -112,14 +113,14 @@ function meterFillWidthPercent(percent: number): number {
 }
 
 // 超支金額文案（design-spec §2.3：「已超支 NT$1,200」）：remaining_amount 超支時為負值字串，
-// 僅去除負號組字，金額本身仍是後端原始字串，不解析成 number（→ DB-038）。
+// 先去除負號再交給 formatMoney 組字（PROJ-001）。
 function overspentAmountLabel(remainingAmount: string): string {
   const trimmed = remainingAmount.trim()
   return trimmed.startsWith('-') ? trimmed.slice(1) : trimmed
 }
 
 function meterText(state: BudgetMeterState, percent: number, remainingAmount: string): string {
-  if (state === 'danger') return `已超支 NT$${overspentAmountLabel(remainingAmount)}`
+  if (state === 'danger') return `已超支 ${formatAmount(overspentAmountLabel(remainingAmount))}`
   return `已使用 ${Math.round(percent)}%`
 }
 
@@ -320,8 +321,10 @@ function BudgetProgressCard({ budget, categoryName }: BudgetProgressCardProps): 
       {summary && (
         <>
           <p className="mt-2 text-sm text-text-secondary">
-            已花費 <span className="text-expense-700">{summary.spent_amount}</span> / 上限{' '}
-            {summary.limit_amount}
+            已花費 <span className="text-expense-700 tabular-nums">
+              {formatMoney(summary.spent_amount, 'TWD')}
+            </span>{' '}
+            / 上限 <span className="tabular-nums">{formatMoney(summary.limit_amount, 'TWD')}</span>
           </p>
           {/* design-spec §2.3 meter 樣式：track = 該狀態色淡階、fill = 該狀態色 */}
           <div

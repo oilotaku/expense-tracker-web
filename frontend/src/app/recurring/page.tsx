@@ -25,6 +25,7 @@ import {
   type NonTransferType,
 } from '@/lib/api/transactionsApi'
 import { useListLiabilitiesQuery } from '@/lib/api/assetsApi'
+import { formatMoney } from '@/utils/format'
 
 const MIN_INTERVAL_COUNT = 1
 const MAX_INTERVAL_COUNT = 99
@@ -454,9 +455,12 @@ function RecurringRuleCard({
           <div className="mt-2 flex items-center justify-between">
             <span className="text-sm text-text-secondary">{intervalDescription(rule)}</span>
             <span
-              className={`font-semibold ${TRANSACTION_TYPE_AMOUNT_CLASSNAME[rule.transaction_type]}`}
+              className={`font-semibold tabular-nums ${TRANSACTION_TYPE_AMOUNT_CLASSNAME[rule.transaction_type]}`}
             >
-              {rule.amount}
+              {formatMoney(
+                rule.amount,
+                accounts.find((a) => a.account_uid === rule.account_uid)?.currency ?? 'TWD',
+              )}
             </span>
           </div>
         </div>

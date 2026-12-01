@@ -18,6 +18,7 @@ import {
   type RecurringFieldsetValue,
   type RecurringIntervalUnit,
 } from './RecurringFieldset'
+import { formatMoney } from '@/utils/format'
 
 // 顯示時區固定 Asia/Taipei（→ CORE-041，同 TransactionForm.tsx 既有慣例的相同理由）：
 // FE-043 要求的 utils/datetime.ts `toLocalInput` / `fromLocalInput` 尚未落地，該檔不在本 task
@@ -83,8 +84,6 @@ function writeRecentCategoryUid(categoryUid: string): string[] {
   }
   return next
 }
-
-const AMOUNT_FORMATTER = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
 
 function todayDateInput(): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -441,7 +440,7 @@ export function TransactionFormDialog({
               (category) => category.category_uid === (data.categoryUid || defaultCategoryUid),
             )?.name ?? null)
       toast.success(
-        `已儲存 ${TYPE_LABEL[data.transactionType] ?? ''}${categoryName ? `・${categoryName}` : ''} ${AMOUNT_FORMATTER.format(Number(data.amount))}`,
+        `已儲存 ${TYPE_LABEL[data.transactionType] ?? ''}${categoryName ? `・${categoryName}` : ''} ${formatMoney(data.amount, accountCurrencyByUid.get(data.accountUid) ?? 'TWD')}`,
       )
       if (data.transactionType !== 'transfer' && data.categoryUid) {
         setRecentCategoryUids(writeRecentCategoryUid(data.categoryUid))

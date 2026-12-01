@@ -3,13 +3,14 @@
 import type { ReactNode } from 'react'
 import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { CategoryLegend, ChartFrame, foldCategorySlices, type CategorySlice } from './CategoryPieChart'
+import { formatMoney } from '@/utils/format'
 
 export interface CategoryBarChartProps {
   data: readonly CategorySlice[]
   formatValue?: (amount: number) => string
 }
 
-const defaultFormatValue = (amount: number): string => amount.toLocaleString('zh-Hant-TW')
+const defaultFormatValue = (amount: number): string => formatMoney(String(amount), 'TWD')
 
 /**
  * 分類長條圖（design-spec §2.3/§4）：與 `CategoryPieChart` 共用 `foldCategorySlices`（超過
