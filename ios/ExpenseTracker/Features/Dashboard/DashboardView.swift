@@ -160,8 +160,10 @@ struct DashboardView: View {
     private struct Slice: Identifiable {
         let id: String
         let name: String
-        let amount: Double
+        let amount: Decimal
         let color: Color
+        /// Decimal isn't Plottable, so charts get this; sums and labels use `amount`.
+        var plotValue: Double { NSDecimalNumber(decimal: amount).doubleValue }
     }
 
     @State private var pieSelection: Double?
@@ -173,11 +175,11 @@ struct DashboardView: View {
         var result = sorted.prefix(8).enumerated().map { i, item in
             Slice(id: item.category_uid.uuidString,
                   name: state.category(item.category_uid)?.name ?? "未分類",
-                  amount: item.amount.double,
+                  amount: item.amount.value,
                   color: Theme.chartColor(i))
         }
         if sorted.count > 8 {
-            let rest = sorted.dropFirst(8).reduce(0.0) { $0 + $1.amount.double }
+            let rest = sorted.dropFirst(8).reduce(Decimal(0)) { $0 + $1.amount.value }
             result.append(Slice(id: "other", name: "其他", amount: rest, color: Theme.chartOtherColor))
         }
         return result
@@ -215,7 +217,7 @@ struct DashboardView: View {
         guard let v = pieSelection else { return nil }
         var acc = 0.0
         for s in data {
-            acc += s.amount
+            acc += s.plotValue
             if v <= acc { return s }
         }
         return nil
@@ -226,11 +228,11 @@ struct DashboardView: View {
         if data.isEmpty {
             emptyChart("這段期間沒有支出")
         } else {
-            let total = data.reduce(0) { $0 + $1.amount }
+            let total = data.reduce(Decimal(0)) { $0 + $1.amount }
             let picked = selectedSlice(data)
             VStack(spacing: 14) {
                 Chart(data) { s in
-                    SectorMark(angle: .value("金額", s.amount), innerRadius: .ratio(0.62), angularInset: 1.5)
+                    SectorMark(angle: .value("金額", s.plotValue), innerRadius: .ratio(0.62), angularInset: 1.5)
                         .foregroundStyle(s.color)
                         .cornerRadius(4)
                         .opacity(picked == nil || picked?.id == s.id ? 1 : 0.35)
@@ -242,11 +244,11 @@ struct DashboardView: View {
                         let hole = min(frame.width, frame.height) * 0.62
                         VStack(spacing: 2) {
                             Text(picked?.name ?? "支出合計").font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                            Text(MoneyFormat.currency(Decimal(picked?.amount ?? total)))
+                            Text(MoneyFormat.currency(picked?.amount ?? total))
                                 .font(.headline.monospacedDigit()).foregroundStyle(Theme.textPrimary)
                                 .minimumScaleFactor(0.6).lineLimit(1)
                             if let picked {
-                                Text(String(format: "%.0f%%", picked.amount / total * 100))
+                                Text(MoneyFormat.number(picked.amount / total * 100, fraction: 0) + "%")
                                     .font(.caption2).foregroundStyle(Theme.textMuted)
                             }
                         }
@@ -263,9 +265,9 @@ struct DashboardView: View {
                             ColorDot(color: s.color)
                             Text(s.name).font(.caption).lineLimit(1)
                             Spacer(minLength: 6)
-                            Text(MoneyFormat.currency(Decimal(s.amount)))
+                            Text(MoneyFormat.currency(s.amount))
                                 .font(.caption.monospacedDigit()).foregroundStyle(Theme.textPrimary)
-                            Text(String(format: "%.0f%%", s.amount / total * 100))
+                            Text(MoneyFormat.number(s.amount / total * 100, fraction: 0) + "%")
                                 .font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                                 .frame(minWidth: 38, alignment: .trailing)
                         }
@@ -283,12 +285,12 @@ struct DashboardView: View {
         } else {
             Chart(data) { s in
                 // keyed by id so two categories with the same name don't merge into one bar
-                BarMark(x: .value("金額", s.amount), y: .value("分類", s.id))
+                BarMark(x: .value("金額", s.plotValue), y: .value("分類", s.id))
                     .foregroundStyle(s.color)
                     .cornerRadius(5)
                     .annotation(position: .trailing, alignment: .leading, spacing: 6,
                                 overflowResolution: .init(x: .fit, y: .disabled)) {
-                        Text(MoneyFormat.currency(Decimal(s.amount)))
+                        Text(MoneyFormat.currency(s.amount))
                             .font(.caption2.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     }
             }
@@ -303,13 +305,14 @@ struct DashboardView: View {
                 }
             }
             // leave room on the right for the amount annotations
-            .chartXScale(domain: 0...((data.map(\.amount).max() ?? 1) * 1.45))
+            .chartXScale(domain: 0...((data.map(\.plotValue).max() ?? 1) * 1.45))
             .frame(height: CGFloat(data.count) * 36 + 10)
         }
     }
 
-    private var trendPoints: [(date: Date, income: Double, expense: Double)] {
-        trend.compactMap { p in DateCoding.day(p.date).map { ($0, p.income.double, p.expense.double) } }
+    /// income / expense are the chart's y values (Swift Charts plots Double); the legend shows incomeAmount / expenseAmount.
+    private var trendPoints: [(date: Date, income: Double, expense: Double, incomeAmount: Decimal, expenseAmount: Decimal)] {
+        trend.compactMap { p in DateCoding.day(p.date).map { ($0, p.income.double, p.expense.double, p.income.value, p.expense.value) } }
     }
 
     @ViewBuilder private var trendChart: some View {
@@ -367,8 +370,8 @@ struct DashboardView: View {
                 HStack(spacing: 14) {
                     if let picked {
                         Text(DateCoding.display(picked.date, "M/d")).font(.caption.bold()).foregroundStyle(Theme.textPrimary)
-                        legend("收入", Theme.income, MoneyFormat.currency(Decimal(picked.income)))
-                        legend("支出", Theme.expense, MoneyFormat.currency(Decimal(picked.expense)))
+                        legend("收入", Theme.income, MoneyFormat.currency(picked.incomeAmount))
+                        legend("支出", Theme.expense, MoneyFormat.currency(picked.expenseAmount))
                     } else {
                         legend("收入", Theme.income, nil)
                         legend("支出", Theme.expense, nil)
