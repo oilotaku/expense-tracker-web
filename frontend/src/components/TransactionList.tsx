@@ -436,9 +436,11 @@ interface ExtraPageRowsProps {
 
 /** 第 2 頁起的列：自己查詢該頁（offset 不同的獨立快取項目），資料不進父層 state。 */
 function ExtraPageRows({ args, variant, renderItem }: ExtraPageRowsProps): ReactNode {
-  const { data, isLoading, error, refetch } = useListTransactionsQuery(args)
-  if (isLoading || error) {
-    const block = isLoading ? (
+  // currentData 只對應目前參數；data 在參數改變、新資料未回來時仍是上一組結果（AD-016）。
+  const { currentData, isLoading, error, refetch } = useListTransactionsQuery(args)
+  const showLoading = isLoading || (currentData === undefined && !error)
+  if (showLoading || error) {
+    const block = showLoading ? (
       <LoadingState rows={2} />
     ) : (
       <ErrorState
@@ -456,7 +458,7 @@ function ExtraPageRows({ args, variant, renderItem }: ExtraPageRowsProps): React
       block
     )
   }
-  return <>{(data?.items ?? []).map(renderItem)}</>
+  return <>{(currentData?.items ?? []).map(renderItem)}</>
 }
 
 export function TransactionList(): ReactNode {
@@ -469,8 +471,8 @@ export function TransactionList(): ReactNode {
   const { data: accounts } = useListAccountOptionsQuery()
   // 載入更多：每一頁是獨立的 RTK Query 快取項目（同篩選、不同 offset）。第一頁由本元件查詢，
   // 之後每一頁由 <ExtraPageRows> 各自查詢；元件只記「載了幾頁」，不複製 items，所以
-  // 編輯 / 刪除 / 新增使 Transaction LIST tag 失效時，每個已載入的頁面都會各自重新抓取，
-  // 不會有重複或缺漏。篩選條件一變，頁數歸 1（以篩選條件為 key，免 effect）。
+  // 編輯 / 刪除 / 新增使 Transaction LIST tag 失效時，每個已載入的頁面都會各自重新抓取；
+  // 重抓完成前，頁與頁之間可能短暫重複或缺一列，全部完成後一致。篩選條件一變，頁數歸 1（以篩選條件為 key，免 effect）。
   const [pageState, setPageState] = useState({ key: '', pages: 1 })
   const baseArgs = useMemo<TransactionListFilter>(
     () => ({
@@ -486,12 +488,14 @@ export function TransactionList(): ReactNode {
   const filterKey = JSON.stringify(baseArgs)
   const pages = pageState.key === filterKey ? pageState.pages : 1
 
+  // 用 currentData：篩選條件改變、新查詢未回來時為 undefined，顯示載入狀態而非上一個條件的列（AD-016）。
   const {
-    data,
-    isLoading,
+    currentData: data,
+    isLoading: isInitialLoading,
     error: listError,
     refetch: refetchList,
   } = useListTransactionsQuery({ ...baseArgs, offset: 0 })
+  const isLoading = isInitialLoading || (data === undefined && !listError)
   const items = data?.items ?? []
   const total = data?.total ?? 0
   const hasMore = pages * PAGE_SIZE < total
