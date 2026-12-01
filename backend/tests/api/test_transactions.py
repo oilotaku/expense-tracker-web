@@ -672,6 +672,55 @@ async def test_delete_transfer_refunds_both_accounts(client: AsyncClient) -> Non
     assert list_res.json()["data"]["total"] == 0
 
 
+async def test_list_transactions_includes_transfer_counterpart_account(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "tx-transfer-list-counterpart@example.com")
+    cash_uid = await _create_account(client, "現金")
+    bank_uid = await _create_account(client, "銀行")
+    categories = await _list_category_uids(client)
+    expense_res = await client.post(
+        "/api/v1/transactions",
+        json={
+            "account_uid": cash_uid,
+            "category_uid": categories["餐飲"],
+            "transaction_date": "2026-09-09T13:00:00+08:00",
+            "description": "午餐",
+            "amount": "120.00",
+            "transaction_type": "expense",
+            "payment_method": "現金",
+        },
+    )
+    assert expense_res.status_code == 201
+    await _create_transfer(client, from_account_uid=cash_uid, to_account_uid=bank_uid)
+
+    res = await client.get("/api/v1/transactions")
+    assert res.status_code == 200
+    items = res.json()["data"]["items"]
+    counterpart_by_kind = {
+        item["transfer_direction"] or item["transaction_type"]: item[
+            "transfer_counterpart_account_uid"
+        ]
+        for item in items
+    }
+    assert counterpart_by_kind == {"out": bank_uid, "in": cash_uid, "expense": None}
+
+
+async def test_get_transfer_leg_includes_counterpart_account(client: AsyncClient) -> None:
+    await _register_and_login(client, "tx-transfer-get-counterpart@example.com")
+    cash_uid = await _create_account(client, "現金")
+    bank_uid = await _create_account(client, "銀行")
+    data = await _create_transfer(client, from_account_uid=cash_uid, to_account_uid=bank_uid)
+    outbound_uid = data["outbound"]["transaction_uid"]  # type: ignore[index]
+    inbound_uid = data["inbound"]["transaction_uid"]  # type: ignore[index]
+
+    outbound = (await client.get(f"/api/v1/transactions/{outbound_uid}")).json()["data"]
+    inbound = (await client.get(f"/api/v1/transactions/{inbound_uid}")).json()["data"]
+
+    assert outbound["transfer_counterpart_account_uid"] == bank_uid
+    assert inbound["transfer_counterpart_account_uid"] == cash_uid
+
+
 async def test_get_transfer_not_owned_returns_404(client: AsyncClient) -> None:
     await _register_and_login(client, "tx-transfer-owner-a@example.com")
     cash_uid = await _create_account(client, "現金")
