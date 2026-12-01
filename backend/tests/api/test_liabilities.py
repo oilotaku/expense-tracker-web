@@ -379,3 +379,57 @@ async def test_repay_liability_without_jwt_returns_401(client: AsyncClient) -> N
         },
     )
     assert res.status_code in (401, 422)
+
+
+async def _make_account(client: AsyncClient, balance: str, currency: str) -> str:
+    res = await client.post(
+        "/api/v1/accounts",
+        json={
+            "name": f"{currency} 帳戶",
+            "balance": balance,
+            "color": "#8B6ED6",
+            "icon": "wallet",
+            "currency": currency,
+        },
+    )
+    assert res.status_code == 201
+    return str(res.json()["data"]["account_uid"])
+
+
+async def test_repay_liability_from_foreign_currency_account_returns_422_and_changes_nothing(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-repay-fx@example.com")
+    usd_account_uid = await _make_account(client, "1000.00", "USD")
+    liability_uid = await _make_liability(client, "10000.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "300.00", "account_uid": usd_account_uid},
+    )
+    assert res.status_code == 422
+    assert "新台幣" in res.json()["detail"]
+
+    account = (await client.get(f"/api/v1/accounts/{usd_account_uid}")).json()["data"]
+    assert account["balance"] == "1000.00"
+    liability = (await client.get(f"/api/v1/liabilities/{liability_uid}")).json()["data"]
+    assert liability["amount"] == "10000.00"
+    assert (await client.get("/api/v1/transactions")).json()["data"]["items"] == []
+
+
+async def test_repay_liability_from_twd_account_decreases_account_balance(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-repay-twd-balance@example.com")
+    twd_account_uid = await _make_account(client, "5000.00", "TWD")
+    liability_uid = await _make_liability(client, "10000.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "3000.00", "account_uid": twd_account_uid},
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["amount"] == "7000.00"
+
+    account = (await client.get(f"/api/v1/accounts/{twd_account_uid}")).json()["data"]
+    assert account["balance"] == "2000.00"

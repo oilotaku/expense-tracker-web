@@ -463,3 +463,92 @@ async def test_create_non_liability_rule_without_category_returns_422(
         },
     )
     assert res.status_code == 422
+
+
+async def _make_usd_account(client: AsyncClient) -> str:
+    res = await client.post(
+        "/api/v1/accounts",
+        json={
+            "name": "美金帳戶",
+            "balance": "0.00",
+            "color": "#8B6ED6",
+            "icon": "wallet",
+            "currency": "USD",
+        },
+    )
+    assert res.status_code == 201
+    return str(res.json()["data"]["account_uid"])
+
+
+async def test_create_liability_rule_with_foreign_currency_account_returns_422(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "recur-liability-fx-1@example.com")
+    usd_account_uid = await _make_usd_account(client)
+    liability_uid = await _make_liability(client)
+
+    res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": usd_account_uid,
+            "description": "美金還款",
+            "amount": "100.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-09-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    assert res.status_code == 422
+    assert "新台幣" in res.json()["detail"]
+    assert (await client.get("/api/v1/recurring-rules")).json()["data"]["items"] == []
+
+
+async def test_update_liability_rule_to_foreign_currency_account_returns_422(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "recur-liability-fx-2@example.com")
+    twd_account_uid, category_uid = await _make_account_and_category(client)
+    usd_account_uid = await _make_usd_account(client)
+    liability_uid = await _make_liability(client)
+    created = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": twd_account_uid,
+            "category_uid": category_uid,
+            "description": "還款",
+            "amount": "100.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-09-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    assert created.status_code == 201
+    rule_uid = created.json()["data"]["recurring_rule_uid"]
+
+    res = await client.patch(
+        f"/api/v1/recurring-rules/{rule_uid}", json={"account_uid": usd_account_uid}
+    )
+    assert res.status_code == 422
+    rule = (await client.get(f"/api/v1/recurring-rules/{rule_uid}")).json()["data"]
+    assert rule["account_uid"] == twd_account_uid
+
+
+async def test_create_non_liability_rule_with_foreign_currency_account_is_allowed(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "recur-fx-no-liability@example.com")
+    _twd_account_uid, category_uid = await _make_account_and_category(client)
+    usd_account_uid = await _make_usd_account(client)
+
+    res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": usd_account_uid,
+            "category_uid": category_uid,
+            "description": "美金訂閱",
+            "amount": "10.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-09-15",
+        },
+    )
+    assert res.status_code == 201

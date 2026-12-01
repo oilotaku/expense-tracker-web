@@ -145,14 +145,14 @@ class RecurringRuleRepository:
         await self.db.flush()
         return len(rules)
 
-    async def list_pending_for_year_month(self, year_month: str) -> Sequence[RecurringRule]:
-        """回傳尚未於該年月產生過交易、且未被使用者暫停的規則（含從未產生過）；
+    async def list_pending_for_year_month(self, year_month: str) -> list[tuple[RecurringRule, str]]:
+        """回傳尚未於該年月產生過交易、且未被使用者暫停的規則（含從未產生過）與其帳戶幣別；
         是否到期（含月底夾日）交給呼叫端判斷。
 
         綁在已刪除帳戶上的規則一律排除，否則交易會記進使用者看不到的帳戶。
         """
         stmt = (
-            select(RecurringRule)
+            select(RecurringRule, Account.currency)
             .join(Account, Account.account_uid == RecurringRule.account_uid)
             .where(
                 Account.is_deleted.is_(False),
@@ -164,4 +164,4 @@ class RecurringRuleRepository:
                 ),
             )
         )
-        return (await self.db.execute(stmt)).scalars().all()
+        return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]

@@ -14,8 +14,10 @@
 - `liability_uid` 有值的規則（負債定期還款）：交易金額改為 `min(rule.amount, liability.amount)`，
   讀取負債時 `SELECT ... FOR UPDATE` 鎖列避免併發扣款算錯餘額；還清（金額等於負債剩餘金額）時
   負債保留、金額歸 0（顯示「已還清」），本規則軟刪；負債已是 0 時不產生交易、直接軟刪規則。
+  綁在外幣帳戶上的（API 已擋，只會是舊資料）跳過不產生並記 warning，負債一律以新台幣計。
 """
 
+import logging
 from calendar import isleap, monthrange
 from datetime import date, datetime, time
 
@@ -27,7 +29,10 @@ from app.models.transaction import Transaction
 from app.repositories.liability_repository import LiabilityRepository
 from app.repositories.recurring_rule_repository import RecurringRuleRepository
 from app.repositories.transaction_repository import TransactionRepository
+from app.services.liability_service import is_repayable_account_currency
 from app.utils.datetime import API_TZ, now_utc, to_api_tz, to_utc
+
+logger = logging.getLogger(__name__)
 
 
 def clamp_day_of_month(year: int, month: int, day_of_month: int) -> int:
@@ -92,8 +97,19 @@ class RecurringService:
         candidates = await self.repo.list_pending_for_year_month(year_month)
 
         generated: list[Transaction] = []
-        for rule in candidates:
+        for rule, account_currency in candidates:
             if not is_due(rule, target):
+                continue
+            if rule.liability_uid is not None and not is_repayable_account_currency(
+                account_currency
+            ):
+                logger.warning(
+                    "recurring_liability_rule_skipped_foreign_currency_account",
+                    extra={
+                        "recurring_rule_uid": str(rule.recurring_rule_uid),
+                        "account_currency": account_currency,
+                    },
+                )
                 continue
             transaction = await self._generate_for_rule(rule, target, year_month)
             if transaction is not None:

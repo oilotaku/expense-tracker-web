@@ -27,7 +27,10 @@ from app.schemas.recurring_rule import (
     RecurringRuleUpdateRequest,
 )
 from app.schemas.response import ApiResponse
-from app.services.liability_service import resolve_repayment_category
+from app.services.liability_service import (
+    ensure_repayment_account_is_twd,
+    resolve_repayment_category,
+)
 
 router = APIRouter(prefix="/recurring-rules")
 
@@ -98,6 +101,7 @@ async def create_recurring_rule(
     _ensure_liability_requires_expense(payload.liability_uid, payload.transaction_type)
     if payload.liability_uid is not None:
         await _ensure_liability_owned(db, payload.liability_uid, current_user.user_uid)
+        await ensure_repayment_account_is_twd(db, payload.account_uid, current_user.user_uid)
     if payload.category_uid is not None:
         await _ensure_category_owned(db, payload.category_uid, current_user.user_uid)
         category_uid = payload.category_uid
@@ -178,6 +182,10 @@ async def update_recurring_rule(
     )
     effective_transaction_type = payload.transaction_type or rule.transaction_type
     _ensure_liability_requires_expense(effective_liability_uid, effective_transaction_type)
+    if effective_liability_uid is not None:
+        await ensure_repayment_account_is_twd(
+            db, payload.account_uid or rule.account_uid, current_user.user_uid
+        )
     rule = await repo.update_fields(
         rule,
         account_uid=payload.account_uid,
