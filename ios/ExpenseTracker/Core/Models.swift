@@ -1,32 +1,6 @@
 import Foundation
 
-/// Pydantic serializes Decimal as a JSON string; accept numbers too.
-struct Money: Codable, Hashable, Comparable {
-    var value: Decimal
-
-    init(_ value: Decimal) { self.value = value }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if let s = try? c.decode(String.self), let d = Decimal(string: s, locale: Locale(identifier: "en_US_POSIX")) {
-            value = d
-        } else if let d = try? c.decode(Double.self) {
-            value = Decimal(d)
-        } else {
-            throw DecodingError.dataCorruptedError(in: c, debugDescription: "invalid decimal")
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        try c.encode(NSDecimalNumber(decimal: value).stringValue)
-    }
-
-    var double: Double { NSDecimalNumber(decimal: value).doubleValue }
-
-    static func < (a: Money, b: Money) -> Bool { a.value < b.value }
-    static let zero = Money(0)
-}
+// Money and LiabilityWrite live in Core/Logic so `swift test` can cover their encoding.
 
 struct APIEnvelope<T: Decodable>: Decodable {
     let success: Bool
@@ -241,12 +215,6 @@ struct Liability: Codable, Hashable, Identifiable {
     let amount: Money
     let interest_rate: Money?
     var id: UUID { liability_uid }
-}
-
-struct LiabilityWrite: Encodable {
-    let name: String
-    let amount: Money
-    let interest_rate: Money?
 }
 
 /// 分類選填：nil 時不送（synthesized encodeIfPresent），後端記到「其他」；支付方式可為空字串。
