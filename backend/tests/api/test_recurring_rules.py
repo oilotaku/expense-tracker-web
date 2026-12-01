@@ -1,8 +1,13 @@
 """週期性交易規則 API：`interval_unit` / `interval_count` / `anchor_date`（design-spec §12.3）。"""
 
 from datetime import date
+from uuid import UUID
 
 from httpx import AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.recurring_rule import RecurringRule
 
 _PASSWORD = "correct horse battery"
 
@@ -531,6 +536,40 @@ async def test_update_liability_rule_to_foreign_currency_account_returns_422(
     assert res.status_code == 422
     rule = (await client.get(f"/api/v1/recurring-rules/{rule_uid}")).json()["data"]
     assert rule["account_uid"] == twd_account_uid
+
+
+async def test_legacy_liability_rule_on_foreign_currency_account_can_be_paused(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "recur-liability-fx-legacy@example.com")
+    twd_account_uid, category_uid = await _make_account_and_category(client)
+    usd_account_uid = await _make_usd_account(client)
+    liability_uid = await _make_liability(client)
+    created = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": twd_account_uid,
+            "category_uid": category_uid,
+            "description": "還款",
+            "amount": "100.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-09-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    rule_uid = created.json()["data"]["recurring_rule_uid"]
+    # 模擬擋下外幣帳戶之前就已存在的錯配規則（API 現在建不出來）
+    await db.execute(
+        update(RecurringRule)
+        .where(RecurringRule.recurring_rule_uid == UUID(rule_uid))
+        .values(account_uid=UUID(usd_account_uid))
+    )
+    await db.flush()
+
+    res = await client.patch(f"/api/v1/recurring-rules/{rule_uid}", json={"is_active": False})
+
+    assert res.status_code == 200
+    assert res.json()["data"]["is_active"] is False
 
 
 async def test_create_non_liability_rule_with_foreign_currency_account_is_allowed(

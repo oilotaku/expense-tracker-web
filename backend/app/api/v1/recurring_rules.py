@@ -182,7 +182,8 @@ async def update_recurring_rule(
     )
     effective_transaction_type = payload.transaction_type or rule.transaction_type
     _ensure_liability_requires_expense(effective_liability_uid, effective_transaction_type)
-    if effective_liability_uid is not None:
+    pairing_changed = payload.account_uid is not None or payload.liability_uid is not None
+    if effective_liability_uid is not None and pairing_changed:
         await ensure_repayment_account_is_twd(
             db, payload.account_uid or rule.account_uid, current_user.user_uid
         )
