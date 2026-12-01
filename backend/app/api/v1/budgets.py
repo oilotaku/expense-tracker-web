@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import PricingServiceDep, get_current_user, get_db
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.response import success
 from app.models.user import User
@@ -118,11 +118,14 @@ async def delete_budget(
     summary="預算花費彙總（同分類、同期間支出加總與上限比較）",
 )
 async def get_budget_summary(
-    budget_uid: UUID, db: DbSession, current_user: CurrentUser
+    budget_uid: UUID,
+    db: DbSession,
+    current_user: CurrentUser,
+    pricing_service: PricingServiceDep,
 ) -> ApiResponse[BudgetSummaryResponse]:
     repo = BudgetRepository(db)
     budget = await repo.find_by_budget_uid(current_user.user_uid, budget_uid)
     if budget is None:
         raise NotFoundError(_NOT_FOUND_DETAIL)
-    summary = await BudgetService(repo).get_summary(budget)
+    summary = await BudgetService(repo, pricing_service).get_summary(budget)
     return success(summary)

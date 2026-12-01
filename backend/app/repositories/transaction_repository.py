@@ -135,6 +135,31 @@ class TransactionRepository:
             result[transaction_uid].append(tag)
         return result
 
+    async def list_transfer_counterpart_account_uids(
+        self, user_uid: UUID, transfer_group_uids: Sequence[UUID]
+    ) -> dict[UUID, UUID]:
+        """單次 IN 查詢批次撈轉帳兩列的帳戶，回傳「轉帳列 transaction_uid → 對方列 account_uid」，
+        避免清單端點逐筆查詢造成 N+1。"""
+        if not transfer_group_uids:
+            return {}
+        stmt = select(
+            Transaction.transfer_group_uid, Transaction.transaction_uid, Transaction.account_uid
+        ).where(
+            Transaction.transfer_group_uid.in_(transfer_group_uids),
+            Transaction.user_uid == user_uid,
+            Transaction.is_deleted.is_(False),
+        )
+        legs_by_group: dict[UUID | None, list[tuple[UUID, UUID]]] = {}
+        for group_uid, transaction_uid, account_uid in (await self.db.execute(stmt)).all():
+            legs_by_group.setdefault(group_uid, []).append((transaction_uid, account_uid))
+        result: dict[UUID, UUID] = {}
+        for legs in legs_by_group.values():
+            if len(legs) == 2:
+                (uid_a, account_a), (uid_b, account_b) = legs
+                result[uid_a] = account_b
+                result[uid_b] = account_a
+        return result
+
     async def update_fields(
         self,
         transaction: Transaction,

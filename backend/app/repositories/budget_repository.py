@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.account import Account
 from app.models.budget import Budget, BudgetPeriodType
 from app.models.transaction import Transaction, TransactionType
 
@@ -60,17 +61,23 @@ class BudgetRepository:
         budget.is_deleted = True
         await self.db.flush()
 
-    async def sum_expense_amount(
+    async def sum_expense_amount_by_currency(
         self, user_uid: UUID, category_uid: UUID, date_from: datetime, date_to: datetime
-    ) -> Decimal:
-        """加總同使用者、同分類、`[date_from, date_to)` 半開區間內的支出交易金額。"""
-        stmt = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_uid == user_uid,
-            Transaction.category_uid == category_uid,
-            Transaction.transaction_type == TransactionType.EXPENSE,
-            Transaction.is_deleted.is_(False),
-            Transaction.transaction_date >= date_from,
-            Transaction.transaction_date < date_to,
+    ) -> list[tuple[str, Decimal]]:
+        """依帳戶幣別分組，加總同使用者、同分類、`[date_from, date_to)` 半開區間內的支出交易金額
+        （原幣別，未換算）。"""
+        stmt = (
+            select(Account.currency, func.coalesce(func.sum(Transaction.amount), 0))
+            .join(Account, Account.account_uid == Transaction.account_uid)
+            .where(
+                Transaction.user_uid == user_uid,
+                Transaction.category_uid == category_uid,
+                Transaction.transaction_type == TransactionType.EXPENSE,
+                Transaction.is_deleted.is_(False),
+                Transaction.transaction_date >= date_from,
+                Transaction.transaction_date < date_to,
+            )
+            .group_by(Account.currency)
         )
-        total = Decimal((await self.db.execute(stmt)).scalar_one())
-        return total.quantize(Decimal("0.01"))
+        rows = (await self.db.execute(stmt)).all()
+        return [(currency, Decimal(subtotal)) for currency, subtotal in rows]
