@@ -1,6 +1,6 @@
 # Tasks v1.2.0 — expense-tracker-web
 
-> 狀態：進行中（已完成 2/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 4/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 - **來源**：`propose-v1.2.0.md`（Approved，使用者 2026-12-01 確認；同日同意拆任務並開工）
 - **更新**：2026-12-01
@@ -16,10 +16,10 @@
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
 | 001 | 週期規則依日期冪等並補產生（後端） | done | ✓ | — | `backend/app/models/recurring_rule.py`、`backend/alembic/versions/{rev}_add_last_generated_date_to_recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py` … | worker-A（opus） |
-| 002 | 交易清單帳戶與類型篩選（後端） | in_progress | ✓ | — | `backend/app/schemas/transaction.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py` | Codex（主代理驗收） |
+| 002 | 交易清單帳戶與類型篩選（後端） | done | ✓ | — | `backend/app/schemas/transaction.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py` | Codex（主代理驗收） |
 | 003 | 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端） | done | ✓ | — | `frontend/src/utils/format.ts`、`frontend/src/utils/format.test.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx` … | worker-B（sonnet） |
-| 004 | 交易清單載入更多與後端篩選串接（前端） | pending | — | 002、003 | `frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/lib/api/transactionsApi.ts` | — |
-| 005 | 總覽最近交易的轉帳列分出轉入與轉出（前端） | in_progress | — | 003 | `frontend/src/app/dashboard/page.tsx`、`frontend/src/app/dashboard/page.test.tsx` | worker-D（sonnet） |
+| 004 | 交易清單載入更多與後端篩選串接（前端） | in_progress | — | 002、003 | `frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/lib/api/transactionsApi.ts` | worker-F（sonnet） |
+| 005 | 總覽最近交易的轉帳列分出轉入與轉出（前端） | done | — | 003 | `frontend/src/app/dashboard/page.tsx`、`frontend/src/app/dashboard/page.test.tsx` | worker-D（sonnet） |
 | 006 | 交易清單載入更多與篩選、金額格式 e2e | pending | — | 004、005 | `frontend/e2e/transactions-load-more.spec.ts` | — |
 | 007 | iOS 金額與離線邏輯抽成可測試的純邏輯並補測試 | in_progress | ✓ | — | `ios/Package.swift`、`ios/.gitignore`、`ios/ExpenseTracker/Core/Logic/AmountParsing.swift`、`ios/ExpenseTracker/Core/Logic/RepaymentValidation.swift` … | worker-E（opus） |
 | 008 | iOS 已還清負債可改名稱與利率、金額顯示不經浮點數 | pending | — | 007 | `ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/Budgets/BudgetsView.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | — |

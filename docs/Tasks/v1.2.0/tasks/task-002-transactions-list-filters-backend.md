@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 交易清單帳戶與類型篩選（後端）
-status: in_progress
+status: done
 parallel: true
 depends_on: []
 affected_files:
@@ -18,10 +18,10 @@ rules: [rules/20-backend/01-routing.md, rules/20-backend/08-performance.md, rule
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/api/test_transactions.py` 全綠，測試名稱含情境編號：S120-08（120 筆中某帳戶最舊的 3 筆，帶 `account_uid` + `limit=50` → `items` 3 筆、`total` 3）、S120-09（帶 `transaction_type=income` → 全是收入、`total` 等於收入總筆數）
-- [ ] 另含：兩個參數同時帶；帶別人的 `account_uid` → `items` 空、`total` 0；不帶新參數時既有測試全部不改且通過
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
-- [ ] OpenAPI：`uv run python -c "from app.main import app; import json; p=app.openapi()['paths']['/api/v1/transactions']['get']['parameters']; assert {'account_uid','transaction_type'} <= {x['name'] for x in p}"` 成功
+- [x] `uv run pytest tests/api/test_transactions.py` 全綠，測試名稱含情境編號：S120-08（120 筆中某帳戶最舊的 3 筆，帶 `account_uid` + `limit=50` → `items` 3 筆、`total` 3）、S120-09（帶 `transaction_type=income` → 全是收入、`total` 等於收入總筆數）
+- [x] 另含：兩個參數同時帶；帶別人的 `account_uid` → `items` 空、`total` 0；不帶新參數時既有測試全部不改且通過
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] OpenAPI：`uv run python -c "from app.main import app; import json; p=app.openapi()['paths']['/api/v1/transactions']['get']['parameters']; assert {'account_uid','transaction_type'} <= {x['name'] for x in p}"` 成功
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 

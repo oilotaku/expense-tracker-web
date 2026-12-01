@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 交易清單載入更多與後端篩選串接（前端）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-002, task-003]
 affected_files:

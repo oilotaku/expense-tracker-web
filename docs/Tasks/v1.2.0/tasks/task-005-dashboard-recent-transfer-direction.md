@@ -1,7 +1,7 @@
 ---
 id: task-005
 title: 總覽最近交易的轉帳列分出轉入與轉出（前端）
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-003]
 affected_files:
@@ -16,8 +16,8 @@ rules: [rules/10-frontend/05-components.md, rules/10-frontend/00-overview.md]
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/app/dashboard/page.test.tsx` 全綠，測試名稱含情境編號 S120-10（轉出列出現「轉出 → 銀行」、轉入列出現「轉入 ← 現金」）
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `npm run test -- --run src/app/dashboard/page.test.tsx` 全綠，測試名稱含情境編號 S120-10（轉出列出現「轉出 → 銀行」、轉入列出現「轉入 ← 現金」）
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
 
 ## 必讀檔（Just-in-time）
 
