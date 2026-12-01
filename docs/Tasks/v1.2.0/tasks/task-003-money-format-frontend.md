@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: []
 affected_files:

@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 週期規則依日期冪等並補產生（後端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: []
 affected_files:

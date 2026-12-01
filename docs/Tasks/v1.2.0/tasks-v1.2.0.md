@@ -15,9 +15,9 @@
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 週期規則依日期冪等並補產生（後端） | pending | ✓ | — | `backend/app/models/recurring_rule.py`、`backend/alembic/versions/{rev}_add_last_generated_date_to_recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py` … | — |
+| 001 | 週期規則依日期冪等並補產生（後端） | in_progress | ✓ | — | `backend/app/models/recurring_rule.py`、`backend/alembic/versions/{rev}_add_last_generated_date_to_recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py` … | worker-A（opus） |
 | 002 | 交易清單帳戶與類型篩選（後端） | pending | ✓ | — | `backend/app/schemas/transaction.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py` | — |
-| 003 | 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端） | pending | ✓ | — | `frontend/src/utils/format.ts`、`frontend/src/utils/format.test.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx` … | — |
+| 003 | 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端） | in_progress | ✓ | — | `frontend/src/utils/format.ts`、`frontend/src/utils/format.test.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx` … | worker-B（sonnet） |
 | 004 | 交易清單載入更多與後端篩選串接（前端） | pending | — | 002、003 | `frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/lib/api/transactionsApi.ts` | — |
 | 005 | 總覽最近交易的轉帳列分出轉入與轉出（前端） | pending | — | 003 | `frontend/src/app/dashboard/page.tsx`、`frontend/src/app/dashboard/page.test.tsx` | — |
 | 006 | 交易清單載入更多與篩選、金額格式 e2e | pending | — | 004、005 | `frontend/e2e/transactions-load-more.spec.ts` | — |
