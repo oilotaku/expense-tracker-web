@@ -1,6 +1,6 @@
 # Tasks v1.2.0 — expense-tracker-web
 
-> 狀態：進行中（已完成 5/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 6/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 - **來源**：`propose-v1.2.0.md`（Approved，使用者 2026-12-01 確認；同日同意拆任務並開工）
 - **更新**：2026-12-01
@@ -21,8 +21,8 @@
 | 004 | 交易清單載入更多與後端篩選串接（前端） | done | — | 002、003 | `frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/lib/api/transactionsApi.ts` | worker-F（sonnet） |
 | 005 | 總覽最近交易的轉帳列分出轉入與轉出（前端） | done | — | 003 | `frontend/src/app/dashboard/page.tsx`、`frontend/src/app/dashboard/page.test.tsx` | worker-D（sonnet） |
 | 006 | 交易清單載入更多與篩選、金額格式 e2e | in_progress | — | 004、005 | `frontend/e2e/transactions-load-more.spec.ts` | worker-G（sonnet） |
-| 007 | iOS 金額與離線邏輯抽成可測試的純邏輯並補測試 | in_progress | ✓ | — | `ios/Package.swift`、`ios/.gitignore`、`ios/ExpenseTracker/Core/Logic/AmountParsing.swift`、`ios/ExpenseTracker/Core/Logic/RepaymentValidation.swift` … | worker-E（opus） |
-| 008 | iOS 已還清負債可改名稱與利率、金額顯示不經浮點數 | pending | — | 007 | `ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/Budgets/BudgetsView.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | — |
+| 007 | iOS 金額與離線邏輯抽成可測試的純邏輯並補測試 | done | ✓ | — | `ios/Package.swift`、`ios/.gitignore`、`ios/ExpenseTracker/Core/Logic/AmountParsing.swift`、`ios/ExpenseTracker/Core/Logic/RepaymentValidation.swift` … | worker-E（opus） |
+| 008 | iOS 已還清負債可改名稱與利率、金額顯示不經浮點數 | in_progress | — | 007 | `ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/Budgets/BudgetsView.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | worker-H（opus） |
 | 009 | CHANGELOG 與版號對齊 | pending | — | 001、002、003、004、005、006、007、008 | `CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json`、`backend/pyproject.toml` … | — |
 
 ## 盲點

@@ -1,7 +1,7 @@
 ---
 id: task-008
 title: iOS 已還清負債可改名稱與利率、金額顯示不經浮點數
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-007]
 affected_files:

@@ -1,7 +1,7 @@
 ---
 id: task-007
 title: iOS 金額與離線邏輯抽成可測試的純邏輯並補測試
-status: in_progress
+status: done
 parallel: true
 depends_on: []
 affected_files:
@@ -37,10 +37,10 @@ iOS 不在 harness 技術棧內，本 task 只適用核心規則（commit 格式
 
 ## Acceptance
 
-- [ ] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，測試名稱含情境編號：S120-14（剩餘 7,400：輸入 7400 通過；7400.01、0、-1 被擋；字串「7,400」解析為 7400）、S120-15（確定沒送出 → 進佇列；逾時與 504 → 標不確定且不自動重送；恢復連線後每筆只上傳一次）
-- [ ] 另含：伺服器位址整理三案；金額四捨五入到小數兩位的邊界（第三位為 5）
-- [ ] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
-- [ ] `git status --porcelain ios` 在跑完 `swift test` 後乾淨（`.build/` 已忽略）
+- [x] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，測試名稱含情境編號：S120-14（剩餘 7,400：輸入 7400 通過；7400.01、0、-1 被擋；字串「7,400」解析為 7400）、S120-15（確定沒送出 → 進佇列；逾時與 504 → 標不確定且不自動重送；恢復連線後每筆只上傳一次）
+- [x] 另含：伺服器位址整理三案；金額四捨五入到小數兩位的邊界（第三位為 5）
+- [x] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
+- [x] `git status --porcelain ios` 在跑完 `swift test` 後乾淨（`.build/` 已忽略）
 - [ ] App 是否仍能編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）
 
 ## 必讀檔（Just-in-time）
