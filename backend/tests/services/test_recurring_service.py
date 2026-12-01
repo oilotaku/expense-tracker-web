@@ -5,15 +5,20 @@
 （→ BE-080/081，見 `tests/conftest.py`）。
 """
 
+import importlib.util
 import logging
 from calendar import isleap
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
+from types import ModuleType
 from uuid import UUID
 
 import pytest
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
 from app.models.transaction import TransactionType
 from app.repositories.account_repository import AccountRepository
@@ -1163,3 +1168,99 @@ class TestScheduleChangeWithinPaidPeriod:
 
         assert len(generated) == 1
         assert await _transaction_dates(db, user_uid) == [date(2026, 12, 10)]
+
+
+_BACKFILL_MIGRATION = (
+    Path(__file__).resolve().parents[2]
+    / "alembic"
+    / "versions"
+    / "2026_12_01_1437-data_backfill_recurring_rules_last_generated_date.py"
+)
+
+
+def _load_backfill_migration() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("backfill_migration", _BACKFILL_MIGRATION)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestLaunchBackfillSql:
+    """AD-012：上線回填對資料實際執行 migration 的 SQL（今天由 DB `now()` 依 API_TZ 決定）。"""
+
+    async def test_s120_05_backfill_keeps_todays_due_date_generatable_before_scheduler_runs(
+        self, db: AsyncSession
+    ) -> None:
+        api_tz = get_settings().API_TZ
+        today: date = (
+            await db.execute(text("SELECT (now() AT TIME ZONE :tz)::date").bindparams(tz=api_tz))
+        ).scalar_one()
+        this_month = f"{today.year:04d}-{today.month:02d}"
+
+        user_uid = await _make_user(db, "s120-05-backfill@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+
+        async def rule(
+            *, year_month: str | None, created_on: date | None, deleted: bool = False
+        ) -> RecurringRule:
+            rule_uid = await _make_rule(
+                db,
+                user_uid=user_uid,
+                account_uid=account_uid,
+                category_uid=category_uid,
+                anchor_date=date(2025, 1, 5),
+                created_on=created_on,
+            )
+            found = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
+            assert found is not None
+            # 模擬上線前：只有舊欄位有值、新欄位 NULL
+            found.last_generated_year_month = year_month
+            found.last_generated_date = None
+            found.is_deleted = deleted
+            await db.flush()
+            return found
+
+        paid_this_month = await rule(year_month=this_month, created_on=date(2025, 1, 1))
+        never_generated_old = await rule(year_month=None, created_on=date(2025, 1, 1))
+        never_generated_today = await rule(year_month=None, created_on=None)
+        unpaid_this_month = await rule(year_month="2020-01", created_on=date(2025, 1, 1))
+        deleted = await rule(year_month="2020-01", created_on=date(2025, 1, 1), deleted=True)
+        already_set = await rule(year_month=this_month, created_on=date(2025, 1, 1))
+        already_set.last_generated_date = date(2025, 6, 1)
+        await db.flush()
+
+        migration = _load_backfill_migration()
+        await db.execute(text(migration.BACKFILL_LAST_GENERATED_DATE_SQL).bindparams(api_tz=api_tz))
+
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT recurring_rule_uid, last_generated_date FROM recurring_rules"
+                    " WHERE recurring_rule_uid IN :uids"
+                ).bindparams(bindparam("uids", expanding=True)),
+                {
+                    "uids": [
+                        r.recurring_rule_uid
+                        for r in (
+                            paid_this_month,
+                            never_generated_old,
+                            never_generated_today,
+                            unpaid_this_month,
+                            deleted,
+                            already_set,
+                        )
+                    ]
+                },
+            )
+        ).all()
+        backfilled = {uid: value for uid, value in rows}
+
+        yesterday = today - timedelta(days=1)
+        assert backfilled[paid_this_month.recurring_rule_uid] == today
+        assert backfilled[never_generated_old.recurring_rule_uid] == yesterday
+        assert backfilled[never_generated_today.recurring_rule_uid] == today
+        assert backfilled[unpaid_this_month.recurring_rule_uid] == yesterday
+        assert backfilled[deleted.recurring_rule_uid] is None
+        assert backfilled[already_set.recurring_rule_uid] == date(2025, 6, 1)
