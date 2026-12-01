@@ -94,8 +94,10 @@ class TransferUpdateRequest(ApiInput):
 
 class TransactionListFilter(ApiInput):
     category_uid: UUID | None = None
+    account_uid: UUID | None = None
     date_from: datetime | None = None
     date_to: datetime | None = None
+    transaction_type: TransactionType | None = None
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
 
