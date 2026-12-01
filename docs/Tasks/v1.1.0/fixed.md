@@ -394,7 +394,7 @@
 - **files**: `backend/app/services/liability_service.py`、`backend/app/api/v1/recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py`、`backend/tests/api/test_liabilities.py`、`backend/tests/api/test_recurring_rules.py`、`backend/tests/services/test_recurring_service.py`
 - **問題**: 負債沒有幣別欄、一律視為新台幣；從外幣帳戶手動還款或設定定期還款時，兩邊以同一個數字互抵，淨資產因此算錯。
 - **根因**: 外幣帳戶上線時沒有盤點所有「帳戶金額直接抵另一個金額」的入口（手動還款、定期還款規則、排程產生），負債這一側沒有幣別可以比對。
-- **修正**: 1. 手動還款、建立綁負債的規則，帳戶不是新台幣一律 422；2. 修改規則只在變更帳戶或負債配對時檢查，既有的錯配規則仍可暫停或刪除（`a998977`，原先連暫停都被擋）；3. 排程遇到既有錯配規則跳過不產生並記 warning。紅燈 4 failed（`200 == 422` 等）→ 綠燈 67 passed。
+- **修正**: 1. 手動還款、建立綁負債的規則，帳戶不是新台幣一律 422；2. 修改規則只在帳戶或負債的**值**與現值不同時檢查，既有的錯配規則仍可暫停、改金額或刪除（`a998977`；合併前掃描 `scan-261201140923` AD-010 指出表單一律會帶原帳戶，只看「有沒有帶欄位」仍會擋，已改為比對值）；3. 排程遇到既有錯配規則跳過不產生並記 warning。紅燈 4 failed（`200 == 422` 等）→ 綠燈 67 passed。
 - **rule**: DB-039
 - **後續**: 使用者決定先擋不加欄位；需要外幣負債時另開版本加幣別欄。與 §36 同類根因，同列 reflect 候選。
 

@@ -572,6 +572,43 @@ async def test_legacy_liability_rule_on_foreign_currency_account_can_be_paused(
     assert res.json()["data"]["is_active"] is False
 
 
+async def test_legacy_fx_liability_rule_can_change_amount_with_same_account(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "recur-liability-fx-legacy-2@example.com")
+    twd_account_uid, category_uid = await _make_account_and_category(client)
+    usd_account_uid = await _make_usd_account(client)
+    liability_uid = await _make_liability(client)
+    created = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": twd_account_uid,
+            "category_uid": category_uid,
+            "description": "還款",
+            "amount": "100.00",
+            "transaction_type": "expense",
+            "anchor_date": "2026-09-15",
+            "liability_uid": liability_uid,
+        },
+    )
+    rule_uid = created.json()["data"]["recurring_rule_uid"]
+    await db.execute(
+        update(RecurringRule)
+        .where(RecurringRule.recurring_rule_uid == UUID(rule_uid))
+        .values(account_uid=UUID(usd_account_uid))
+    )
+    await db.flush()
+
+    # 編輯表單一律送出全部欄位：帳戶與負債帶的是原值，只有金額變了
+    res = await client.patch(
+        f"/api/v1/recurring-rules/{rule_uid}",
+        json={"account_uid": usd_account_uid, "liability_uid": liability_uid, "amount": "50.00"},
+    )
+
+    assert res.status_code == 200
+    assert res.json()["data"]["amount"] == "50.00"
+
+
 async def test_create_non_liability_rule_with_foreign_currency_account_is_allowed(
     client: AsyncClient,
 ) -> None:

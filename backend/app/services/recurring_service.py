@@ -104,11 +104,9 @@ class RecurringService:
                 account_currency
             ):
                 logger.warning(
-                    "recurring_liability_rule_skipped_foreign_currency_account",
-                    extra={
-                        "recurring_rule_uid": str(rule.recurring_rule_uid),
-                        "account_currency": account_currency,
-                    },
+                    "recurring_liability_rule_skipped_foreign_currency_account rule=%s currency=%s",
+                    rule.recurring_rule_uid,
+                    account_currency,
                 )
                 continue
             transaction = await self._generate_for_rule(rule, target, year_month)
