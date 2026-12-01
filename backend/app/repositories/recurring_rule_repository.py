@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
 from app.models.transaction import TransactionType
+from app.utils.datetime import now_utc, to_api_tz
 
 
 class RecurringRuleRepository:
@@ -84,7 +85,9 @@ class RecurringRuleRepository:
         updated_by: UUID,
         liability_uid: UUID | None = None,
         is_active: bool | None = None,
+        today: date | None = None,
     ) -> RecurringRule:
+        """`today` 供測試指定恢復當天（`API_TZ` 日曆日）；未指定時取現在時間轉 `API_TZ`。"""
         if account_uid is not None:
             rule.account_uid = account_uid
         if category_uid is not None:
@@ -106,6 +109,8 @@ class RecurringRuleRepository:
         if liability_uid is not None:
             rule.liability_uid = liability_uid
         if is_active is not None:
+            if is_active and not rule.is_active:
+                _skip_paused_due_dates(rule, today or to_api_tz(now_utc()).date())
             rule.is_active = is_active
         rule.updated_by = updated_by
         await self.db.flush()
@@ -145,9 +150,9 @@ class RecurringRuleRepository:
         await self.db.flush()
         return len(rules)
 
-    async def list_pending_for_year_month(self, year_month: str) -> list[tuple[RecurringRule, str]]:
-        """回傳尚未於該年月產生過交易、且未被使用者暫停的規則（含從未產生過）與其帳戶幣別；
-        是否到期（含月底夾日）交給呼叫端判斷。
+    async def list_pending_as_of(self, today: date) -> list[tuple[RecurringRule, str]]:
+        """回傳今天以前還有到期日可能未產生、且未被使用者暫停的規則（含從未產生過）與其帳戶幣別；
+        實際有哪些到期日（起算日、31 天補產生上限、月底夾日）交給呼叫端判斷。
 
         綁在已刪除帳戶上的規則一律排除，否則交易會記進使用者看不到的帳戶。
         """
@@ -159,9 +164,18 @@ class RecurringRuleRepository:
                 RecurringRule.is_deleted.is_(False),
                 RecurringRule.is_active.is_(True),
                 or_(
-                    RecurringRule.last_generated_year_month.is_(None),
-                    RecurringRule.last_generated_year_month != year_month,
+                    RecurringRule.last_generated_date.is_(None),
+                    RecurringRule.last_generated_date < today,
                 ),
             )
         )
         return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
+
+
+def _skip_paused_due_dates(rule: RecurringRule, resumed_on: date) -> None:
+    """暫停再恢復：`last_generated_date` 推進到「恢復前一天」與原值取較晚者，暫停期間的到期日不補；
+    恢復當天若是到期日仍會產生（原值已是當天則維持，不重複產生）。
+    """
+    day_before = resumed_on - timedelta(days=1)
+    if rule.last_generated_date is None or rule.last_generated_date < day_before:
+        rule.last_generated_date = day_before

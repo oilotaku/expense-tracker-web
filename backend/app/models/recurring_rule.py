@@ -3,8 +3,11 @@
 
 `day_of_month` 為 v1.0.0 舊欄位，**保留但放寬為 nullable**（不刪欄位，→ DB-033），服務層改讀
 `anchor_date` 的日部分；`month` 單位超過當月天數時夾到當月最後一天（propose 決議，見 task-007，
-語意不變）。`last_generated_year_month`（`YYYY-MM`）記錄最近一次成功產生交易的年月，供服務層冪等
-判斷：同一規則同一月份重複觸發（服務啟動 / 每日排程重疊）不會產生兩筆交易。
+語意不變）。
+
+`last_generated_date` 記錄最近一次已產生的**到期日**（`API_TZ` 日曆日），是服務層冪等與補產生的
+依據：同一規則同一到期日只產生一筆（v1.2.0 起）。`last_generated_year_month`（`YYYY-MM`）為舊的月
+粒度冪等欄位，保留並照舊寫入（不刪欄位，→ DB-033），但服務層不再用它過濾。
 """
 
 from datetime import date
@@ -69,8 +72,11 @@ class RecurringRule(BaseModel):
     interval_count: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
     # 下一次執行日由服務層依此日起，每 interval_count 個 interval_unit 累加一次算出（→ §7.2）
     anchor_date: Mapped[date] = mapped_column(Date, nullable=False)
-    # None = 尚未產生過任何交易；產生成功後寫入該次的 "YYYY-MM"（冪等判斷用，見 RecurringService）
+    # 舊欄位：產生成功後寫入該次到期日的 "YYYY-MM"；v1.2.0 起不再用於冪等過濾，保留照寫（→ DB-033）
     last_generated_year_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    # 最近一次已產生的到期日；None = 尚未產生過（起算日改用建立日隔天，見 RecurringService）。
+    # 恢復暫停的規則時會推進到「恢復前一天」，暫停期間的到期日不補（見 RecurringRuleRepository）
+    last_generated_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # 連結負債定期還款（→ RecurringService）；None = 一般收支週期性交易
     liability_uid: Mapped[UUID | None] = mapped_column(
         ForeignKey("liabilities.liability_uid", ondelete="SET NULL"), nullable=True, index=True
