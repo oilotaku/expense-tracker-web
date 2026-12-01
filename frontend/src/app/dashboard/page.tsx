@@ -421,7 +421,7 @@ function DashboardContent(): ReactNode {
                       <span className="truncate text-sm text-text-primary md:text-base">
                         {toDisplayDate(transaction.transaction_date)}{' '}
                         {transaction.transaction_type === 'transfer'
-                          ? `轉帳 → ${
+                          ? `${transaction.transfer_direction === 'in' ? '轉入 ←' : '轉出 →'} ${
                               accountNames.get(transaction.transfer_counterpart_account_uid ?? '') ??
                               '未知帳戶'
                             }`
