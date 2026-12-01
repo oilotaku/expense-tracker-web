@@ -1,10 +1,35 @@
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from httpx import AsyncClient
 
+from app.api.deps import get_pricing_service
+from app.clients.metal_price_client import ExchangeRateTimeoutError
+from app.main import app
+
 _PASSWORD = "correct horse battery"
 _TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+class _FakePricingService:
+    def __init__(self, exchange_rates: dict[tuple[str, str], Decimal]) -> None:
+        self._exchange_rates = exchange_rates
+
+    async def get_exchange_rate(self, base: str, quote: str) -> Decimal:
+        if base == quote:
+            return Decimal(1)
+        return self._exchange_rates[(base, quote)]
+
+
+class _TimeoutPricingService:
+    async def get_exchange_rate(self, base: str, quote: str) -> Decimal:
+        raise ExchangeRateTimeoutError()
+
+
+def _override_pricing(factory: Callable[[], object]) -> None:
+    app.dependency_overrides[get_pricing_service] = factory
 
 
 async def _register_and_login(client: AsyncClient, email: str) -> None:
@@ -14,11 +39,18 @@ async def _register_and_login(client: AsyncClient, email: str) -> None:
     assert res.status_code == 200
 
 
-async def _create_account(client: AsyncClient, name: str = "現金") -> str:
-    res = await client.post(
-        "/api/v1/accounts",
-        json={"name": name, "balance": "1000.00", "color": "#8B6ED6", "icon": "wallet"},
-    )
+async def _create_account(
+    client: AsyncClient, name: str = "現金", currency: str | None = None
+) -> str:
+    body: dict[str, str] = {
+        "name": name,
+        "balance": "1000.00",
+        "color": "#8B6ED6",
+        "icon": "wallet",
+    }
+    if currency is not None:
+        body["currency"] = currency
+    res = await client.post("/api/v1/accounts", json=body)
     account_uid: str = res.json()["data"]["account_uid"]
     return account_uid
 
@@ -64,6 +96,12 @@ async def _create_expense(
 
 def _taipei_now() -> datetime:
     return datetime.now(_TAIPEI)
+
+
+def _current_month_bounds_local(now: datetime) -> tuple[datetime, datetime]:
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    next_start = (start + timedelta(days=32)).replace(day=1)
+    return start, next_start - timedelta(seconds=1)
 
 
 def _previous_month_local(now: datetime) -> datetime:
@@ -225,3 +263,101 @@ async def test_budget_summary_excludes_income_and_other_category(client: AsyncCl
     body = res.json()["data"]
     assert body["spent_amount"] == "0.00"
     assert body["is_over_budget"] is False
+
+
+async def test_budget_summary_converts_foreign_currency_spending_to_twd(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "budget-summary-fx-1@example.com")
+    _override_pricing(lambda: _FakePricingService({("USD", "TWD"): Decimal("31.5")}))
+    twd_account = await _create_account(client, "現金")
+    usd_account = await _create_account(client, "美金帳戶", currency="USD")
+    categories = await _list_category_uids(client)
+    category_uid = categories["餐飲"]
+
+    budget_uid = await _create_budget(client, category_uid, "monthly", "1000.00")
+
+    now = _taipei_now()
+    await _create_expense(client, twd_account, category_uid, now, "200.00")
+    await _create_expense(client, usd_account, category_uid, now, "10.00")
+
+    res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
+    assert res.status_code == 200
+    body = res.json()["data"]
+    # 200 TWD + 10 USD * 31.5 = 515.00
+    assert body["spent_amount"] == "515.00"
+    assert body["remaining_amount"] == "485.00"
+    assert body["is_over_budget"] is False
+
+
+async def test_budget_summary_spent_matches_dashboard_budget_remaining(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "budget-summary-fx-2@example.com")
+    _override_pricing(lambda: _FakePricingService({("USD", "TWD"): Decimal("31.5")}))
+    twd_account = await _create_account(client, "現金")
+    usd_account = await _create_account(client, "美金帳戶", currency="USD")
+    categories = await _list_category_uids(client)
+    category_uid = categories["餐飲"]
+
+    budget_uid = await _create_budget(client, category_uid, "monthly", "1000.00")
+
+    now = _taipei_now()
+    await _create_expense(client, twd_account, category_uid, now, "200.00")
+    await _create_expense(client, usd_account, category_uid, now, "10.00")
+
+    summary_res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
+    assert summary_res.status_code == 200
+    summary = summary_res.json()["data"]
+
+    month_start, month_end = _current_month_bounds_local(now)
+    dashboard_res = await client.get(
+        "/api/v1/dashboard/summary",
+        params={
+            "period": "month",
+            "date_from": month_start.isoformat(),
+            "date_to": month_end.isoformat(),
+        },
+    )
+    assert dashboard_res.status_code == 200
+    budget_remaining = Decimal(dashboard_res.json()["data"]["budget_remaining"])
+
+    assert Decimal("1000.00") - budget_remaining == Decimal(summary["spent_amount"])
+    assert summary["spent_amount"] == "515.00"
+
+
+async def test_budget_summary_spent_equal_to_limit_is_not_over_budget(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "budget-summary-fx-3@example.com")
+    _override_pricing(lambda: _FakePricingService({("USD", "TWD"): Decimal("31.5")}))
+    usd_account = await _create_account(client, "美金帳戶", currency="USD")
+    categories = await _list_category_uids(client)
+    category_uid = categories["交通"]
+
+    budget_uid = await _create_budget(client, category_uid, "monthly", "315.00")
+
+    await _create_expense(client, usd_account, category_uid, _taipei_now(), "10.00")
+
+    res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
+    assert res.status_code == 200
+    body = res.json()["data"]
+    assert body["spent_amount"] == "315.00"
+    assert body["remaining_amount"] == "0.00"
+    assert body["is_over_budget"] is False
+
+
+async def test_budget_summary_exchange_rate_unavailable_returns_424(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "budget-summary-fx-4@example.com")
+    _override_pricing(lambda: _TimeoutPricingService())
+    usd_account = await _create_account(client, "美金帳戶", currency="USD")
+    categories = await _list_category_uids(client)
+    category_uid = categories["購物"]
+
+    budget_uid = await _create_budget(client, category_uid, "monthly", "1000.00")
+    await _create_expense(client, usd_account, category_uid, _taipei_now(), "10.00")
+
+    res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
+    assert res.status_code == 424

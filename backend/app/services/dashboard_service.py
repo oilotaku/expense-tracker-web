@@ -23,7 +23,6 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import AppError
 from app.models.account import Account
 from app.models.budget import Budget, BudgetPeriodType
 from app.models.transaction import Transaction, TransactionType
@@ -35,37 +34,17 @@ from app.schemas.dashboard import (
     DashboardTrendResponse,
 )
 from app.services.pricing_service import PricingService
+from app.services.twd_converter import TwdConverter
 from app.utils.currency import SupportedCurrency
 from app.utils.datetime import to_api_tz
 
 _CENTS = Decimal("0.01")
 
 
-class DashboardPricingUnavailableError(AppError):
-    """彙總收支/預算花費時，非 TWD 帳戶所需的匯率外部來源逾時 / 失敗（非本服務崩潰），
-    同 `net_worth_service.NetWorthPricingUnavailableError` 的既有處理慣例（424，非 5xx）。"""
-
-    def __init__(
-        self, detail: str = "匯率服務暫時無法使用，收支金額可能不準確，請稍後再試"
-    ) -> None:
-        super().__init__(
-            detail, response_code=424, status_code=424, error_code="DASHBOARD_PRICING_UNAVAILABLE"
-        )
-
-
 class DashboardService:
     def __init__(self, db: AsyncSession, pricing_service: PricingService) -> None:
         self._db = db
-        self._pricing_service = pricing_service
-
-    async def _to_twd(self, amount: Decimal, currency: str) -> Decimal:
-        if currency == "TWD" or amount == 0:
-            return amount
-        try:
-            rate = await self._pricing_service.get_exchange_rate(currency, "TWD")
-        except AppError as e:
-            raise DashboardPricingUnavailableError() from e
-        return amount * rate
+        self._converter = TwdConverter(pricing_service)
 
     async def get_currency_rates(self) -> dict[SupportedCurrency, Decimal]:
         """固定 10 種支援幣別對 TWD 的即時匯率，供前端圖表換算多幣別交易用（→ 前端
@@ -73,7 +52,7 @@ class DashboardService:
         因為圖表資料是既有的 useListTransactionsQuery 原始交易清單，改成前端算）。"""
         rates: dict[SupportedCurrency, Decimal] = {}
         for currency in SupportedCurrency:
-            rates[currency] = await self._to_twd(Decimal(1), currency.value)
+            rates[currency] = await self._converter.to_twd(Decimal(1), currency.value)
         return rates
 
     async def get_summary(
@@ -120,7 +99,7 @@ class DashboardService:
         income = Decimal("0")
         expense = Decimal("0")
         for transaction_type, currency, subtotal in rows:
-            converted = await self._to_twd(Decimal(subtotal), currency)
+            converted = await self._converter.to_twd(Decimal(subtotal), currency)
             if transaction_type == TransactionType.INCOME:
                 income += converted
             elif transaction_type == TransactionType.EXPENSE:
@@ -175,7 +154,7 @@ class DashboardService:
 
         spent_by_category: dict[UUID, Decimal] = {}
         for category_uid, currency, subtotal in spent_rows:
-            converted = await self._to_twd(Decimal(subtotal), currency)
+            converted = await self._converter.to_twd(Decimal(subtotal), currency)
             existing = spent_by_category.get(category_uid, Decimal("0"))
             spent_by_category[category_uid] = existing + converted
 
@@ -217,7 +196,7 @@ class DashboardService:
 
         totals: dict[UUID, Decimal] = {}
         for category_uid, currency, subtotal in rows:
-            converted = await self._to_twd(Decimal(subtotal), currency)
+            converted = await self._converter.to_twd(Decimal(subtotal), currency)
             totals[category_uid] = totals.get(category_uid, Decimal("0")) + converted
 
         return CategoryBreakdownResponse(
@@ -265,7 +244,7 @@ class DashboardService:
 
         points: dict[str, dict[str, Decimal]] = {}
         for (local_date, currency, transaction_type), subtotal in subtotals.items():
-            converted = await self._to_twd(subtotal, currency)
+            converted = await self._converter.to_twd(subtotal, currency)
             point = points.setdefault(local_date, {"income": Decimal("0"), "expense": Decimal("0")})
             if transaction_type == TransactionType.INCOME:
                 point["income"] += converted
