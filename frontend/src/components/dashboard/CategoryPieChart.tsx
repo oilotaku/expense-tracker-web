@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip, type PieLabelRenderProps } from 'recharts'
+import { formatMoney } from '@/utils/format'
 
 export interface CategorySlice {
   id: string
@@ -160,7 +161,7 @@ export interface CategoryPieChartProps {
   formatValue?: (amount: number) => string
 }
 
-const defaultFormatValue = (amount: number): string => amount.toLocaleString('zh-Hant-TW')
+const defaultFormatValue = (amount: number): string => formatMoney(String(amount), 'TWD')
 const RADIAN = Math.PI / 180
 
 export function renderPercentLabel(props: PieLabelRenderProps): ReactNode {

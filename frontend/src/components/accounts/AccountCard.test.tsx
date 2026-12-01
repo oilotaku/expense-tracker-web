@@ -29,9 +29,24 @@ describe('AccountCard', () => {
       />,
     )
     expect(screen.getByText('現金')).toBeInTheDocument()
-    expect(screen.getByText('1000.00 TWD')).toBeInTheDocument()
+    expect(screen.getByText('1,000 TWD')).toBeInTheDocument()
     const badge = container.querySelector('span[style]')
     expect(badge).toHaveStyle({ backgroundColor: '#8B6ED6' })
+  })
+
+  it('S120-11 帳戶卡餘額千分位；外幣固定 2 位小數', () => {
+    const props = {
+      isOnlyAccount: false,
+      onNameChange: vi.fn(),
+      onBalanceChange: vi.fn(),
+      onColorChange: vi.fn(),
+      onIconChange: vi.fn(),
+      onRequestDelete: vi.fn(),
+    }
+    const { rerender } = render(<AccountCard account={{ ...CASH_ACCOUNT, balance: '1234567.00' }} {...props} />)
+    expect(screen.getByText('1,234,567 TWD')).toBeInTheDocument()
+    rerender(<AccountCard account={{ ...CASH_ACCOUNT, balance: '31.7', currency: 'USD' }} {...props} />)
+    expect(screen.getByText('31.70 USD')).toBeInTheDocument()
   })
 
   it('未知 icon key（後端不做 enum 檢查）時退化為通用圖示，不整卡壞掉', () => {

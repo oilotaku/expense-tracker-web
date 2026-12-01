@@ -142,7 +142,7 @@ describe('BudgetsPage', () => {
 
     // '餐飲' 同時出現在分類下拉選項與進度卡片，故用 getAllByText 確認至少有卡片顯示
     expect(screen.getAllByText('餐飲').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('1200.00')).toBeInTheDocument()
+    expect(screen.getByText('1,200')).toBeInTheDocument()
 
     const bar = screen.getByTestId('budget-progress-bar')
     expect(bar).toHaveClass('bg-primary-600')
@@ -205,7 +205,7 @@ describe('BudgetsPage', () => {
     expect(bar).not.toHaveClass('bg-primary-600')
     expect(bar).not.toHaveClass('bg-warning-600')
 
-    const meterText = screen.getByText(/已超支 NT\$500\.00/)
+    const meterText = screen.getByText(/已超支 NT\$500/)
     expect(meterText).toBeInTheDocument()
     expect(meterText).toHaveTextContent('🔴')
     expect(meterText).toHaveAttribute('role', 'alert')

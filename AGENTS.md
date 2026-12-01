@@ -61,7 +61,7 @@
 
 | 任務 | 追加載入 |
 | --- | --- |
-| （由專案填寫，例：訂單模組 → `docs/Rules/01-orders.md`） | |
+| 顯示金額 / 幣別格式 | `docs/Rules/01-money-format.md` |
 
 ## Build / Test / Lint
 

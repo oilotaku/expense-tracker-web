@@ -39,6 +39,7 @@ import {
   type RecurringFieldsetErrors,
   type RecurringFieldsetValue,
 } from '@/components/transactions/RecurringFieldset'
+import { formatMoney } from '@/utils/format'
 
 // 同 BudgetsPage / RecurringRulesPage（FE-029）：錯誤處理必用型別收窄，禁 `error as any`。
 function getErrorMessage(error: FetchBaseQueryError | SerializedError | undefined): string {
@@ -636,7 +637,9 @@ function FinancialAssetRow({ asset, gainPercent }: FinancialAssetRowProps): Reac
               {asset.input_quantity} {asset.input_unit}
             </span>
             <span>本金</span>
-            <span>{asset.principal_amount ?? '—'}</span>
+            <span className="tabular-nums">
+              {asset.principal_amount === null ? '—' : formatMoney(asset.principal_amount, 'TWD')}
+            </span>
             {gainPercent != null && (
               <span className={`tabular-nums ${colorForGain(Number(gainPercent) >= 0)}`}>
                 {Number(gainPercent) >= 0 ? '+' : ''}
@@ -889,7 +892,8 @@ function LiabilityRecurringSection({ liability }: { liability: LiabilityResponse
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-2 text-sm">
         <span className="text-text-secondary">
-          {activeRule.is_active ? '定期還款中' : '定期還款（已暫停）'}：{activeRule.amount} ·{' '}
+          {activeRule.is_active ? '定期還款中' : '定期還款（已暫停）'}：
+          <span className="tabular-nums">{formatMoney(activeRule.amount, 'TWD')}</span> ·{' '}
           {activeAccountName ?? '—'} ·{' '}
           {activeRule.interval_count === 1 ? '每' : `每 ${activeRule.interval_count} `}
           {INTERVAL_UNIT_NOUN[activeRule.interval_unit]}
@@ -1047,7 +1051,9 @@ function LiabilityRow({ liability, onRequestDelete }: LiabilityRowProps): ReactN
               <span className="rounded-full bg-income-100 px-2 text-income-700">已還清</span>
             ) : (
               <>
-                <span className="text-expense-700">{liability.amount}</span>
+                <span className="tabular-nums text-expense-700">
+                  {formatMoney(liability.amount, 'TWD')}
+                </span>
                 <span className="text-text-primary">{interestRateLabel(liability)}</span>
               </>
             )}

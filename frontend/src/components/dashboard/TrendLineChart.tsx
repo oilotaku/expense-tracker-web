@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { formatMoney } from '@/utils/format'
 
 export interface TrendPoint {
   date: string
@@ -27,7 +28,7 @@ export interface TrendLineChartProps {
   formatValue?: (amount: number) => string
 }
 
-const defaultFormatValue = (amount: number): string => amount.toLocaleString('zh-Hant-TW')
+const defaultFormatValue = (amount: number): string => formatMoney(String(amount), 'TWD')
 
 /**
  * 收支趨勢折線圖（design-spec §2.3/§6）：`<Area type="monotone">` 一次畫出平滑線（等同
