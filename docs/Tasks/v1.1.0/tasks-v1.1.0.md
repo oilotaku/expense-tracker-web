@@ -1,6 +1,6 @@
 # Tasks v1.1.0 — expense-tracker-web
 
-> 狀態：待批准（0/26）　盲點掃描：無實質缺口（`design-spec.md` §13 兩個開放問題已於 2026-09-04 決議完畢，內容併入 §1/§5/§12，propose 六區塊齊全）。以下邊界情況依既有規則慣例逕行決定並寫入對應 task 的 Acceptance / 目標，不影響 scope、不需使用者另行決議：
+> 狀態：已完成（40/40；使用者 2026-12-01 裁決視為已完成，見 fixed.md §39）　盲點掃描：無實質缺口（`design-spec.md` §13 兩個開放問題已於 2026-09-04 決議完畢，內容併入 §1/§5/§12，propose 六區塊齊全）。以下邊界情況依既有規則慣例逕行決定並寫入對應 task 的 Acceptance / 目標，不影響 scope、不需使用者另行決議：
 > - PIN 登入對「`user_uid` 不存在」與「該使用者未設定 PIN」統一回同一句通用 401 訊息，避免帳號列舉（比照 `AuthService.login()` 現有 `_LOGIN_FAILED_DETAIL` 慣例）→ task-002。
 > - `recurring_rules.interval_unit=year` 且 `anchor_date` 為 2/29、目標年非閏年時，比照既有「超過當月天數夾到月底」規則夾到 2/28 → task-003。
 > - `GET /dashboard/summary` 的 `(user_uid, transaction_date)` 查詢效能沿用既有索引慣例（`→ rules/30-database/08-indexes-and-perf.md`），若既有索引不足由 worker 於 task-001 一併補（`affected_files` 已含 migration 空間，不需新開 task）。
@@ -15,7 +15,7 @@
 - **更新**：2026-09-04
 - **格式定義**：`HARNESS_HOME/rules/00-core/10-propose-tasks-fixed.md`
 
-> **重要**：使用者已批准派工（`→ SKILL.md` 步驟 9），依依賴關係分波次進行中。Wave 1（001/002/003/004/005/006/007）派工中。
+> **歷史紀錄**：使用者已批准派工（`→ SKILL.md` 步驟 9），依依賴關係分波次進行；全部波次已於 2026-09-17 前完成。
 
 ## 任務清單
 

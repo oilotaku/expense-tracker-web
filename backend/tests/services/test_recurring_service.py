@@ -5,6 +5,7 @@
 （→ BE-080/081，見 `tests/conftest.py`）。
 """
 
+import logging
 from calendar import isleap
 from datetime import date
 from decimal import Decimal
@@ -29,9 +30,13 @@ async def _make_user(db: AsyncSession, email: str) -> UUID:
     return user.user_uid
 
 
-async def _make_account(db: AsyncSession, user_uid: UUID) -> UUID:
+async def _make_account(db: AsyncSession, user_uid: UUID, currency: str | None = None) -> UUID:
     account = await AccountRepository(db).create(
-        user_uid=user_uid, name="現金", balance=Decimal("0.00"), created_by=user_uid
+        user_uid=user_uid,
+        name="現金",
+        balance=Decimal("0.00"),
+        created_by=user_uid,
+        currency=currency,
     )
     return account.account_uid
 
@@ -410,6 +415,40 @@ class TestGenerateDueTransactionsWithLiability:
 
         rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
         assert rule is None  # 已軟刪，不會繼續每期嘗試產生
+
+    async def test_liability_rule_on_foreign_currency_account_is_skipped_with_warning(
+        self, db: AsyncSession, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        user_uid = await _make_user(db, "recurring-liability-fx@example.com")
+        account_uid = await _make_account(db, user_uid, currency="USD")
+        category_uid = await _make_category(db, user_uid)
+        liability_uid = await _make_liability(db, user_uid, Decimal("1000.00"))
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            day_of_month=15,
+            amount=Decimal("300.00"),
+            liability_uid=liability_uid,
+        )
+
+        with caplog.at_level(logging.WARNING, logger="app.services.recurring_service"):
+            generated = await RecurringService(db).generate_due_transactions(
+                as_of=date(2026, 9, 15)
+            )
+
+        assert generated == []
+        assert any(r.levelno == logging.WARNING for r in caplog.records)
+        liability = await LiabilityRepository(db).find_by_liability_uid(liability_uid, user_uid)
+        assert liability is not None
+        assert liability.amount == Decimal("1000.00")
+        account = await AccountRepository(db).find_by_account_uid(account_uid, user_uid)
+        assert account is not None
+        assert account.balance == Decimal("0.00")
+        rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
+        assert rule is not None
+        assert rule.last_generated_year_month is None
 
 
 class TestGenerateDueTransactionsSkipsInactiveRules:

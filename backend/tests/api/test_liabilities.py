@@ -379,3 +379,102 @@ async def test_repay_liability_without_jwt_returns_401(client: AsyncClient) -> N
         },
     )
     assert res.status_code in (401, 422)
+
+
+async def _make_account(client: AsyncClient, balance: str, currency: str) -> str:
+    res = await client.post(
+        "/api/v1/accounts",
+        json={
+            "name": f"{currency} 帳戶",
+            "balance": balance,
+            "color": "#8B6ED6",
+            "icon": "wallet",
+            "currency": currency,
+        },
+    )
+    assert res.status_code == 201
+    return str(res.json()["data"]["account_uid"])
+
+
+async def test_repay_liability_from_foreign_currency_account_returns_422_and_changes_nothing(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-repay-fx@example.com")
+    usd_account_uid = await _make_account(client, "1000.00", "USD")
+    liability_uid = await _make_liability(client, "10000.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "300.00", "account_uid": usd_account_uid},
+    )
+    assert res.status_code == 422
+    assert "新台幣" in res.json()["detail"]
+
+    account = (await client.get(f"/api/v1/accounts/{usd_account_uid}")).json()["data"]
+    assert account["balance"] == "1000.00"
+    liability = (await client.get(f"/api/v1/liabilities/{liability_uid}")).json()["data"]
+    assert liability["amount"] == "10000.00"
+    assert (await client.get("/api/v1/transactions")).json()["data"]["items"] == []
+
+
+async def test_repay_liability_from_twd_account_decreases_account_balance(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-repay-twd-balance@example.com")
+    twd_account_uid = await _make_account(client, "5000.00", "TWD")
+    liability_uid = await _make_liability(client, "10000.00")
+
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "3000.00", "account_uid": twd_account_uid},
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["amount"] == "7000.00"
+
+    account = (await client.get(f"/api/v1/accounts/{twd_account_uid}")).json()["data"]
+    assert account["balance"] == "2000.00"
+
+
+async def _make_paid_off_liability(client: AsyncClient) -> str:
+    account_uid, _category_uid = await _make_account_and_category(client)
+    liability_uid = await _make_liability(client, "100.00")
+    res = await client.post(
+        f"/api/v1/liabilities/{liability_uid}/repay",
+        json={"amount": "100.00", "account_uid": account_uid},
+    )
+    assert res.json()["data"]["amount"] == "0.00"
+    return liability_uid
+
+
+async def test_update_paid_off_liability_name_only_keeps_amount_zero(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-paid-off-rename@example.com")
+    liability_uid = await _make_paid_off_liability(client)
+
+    res = await client.patch(f"/api/v1/liabilities/{liability_uid}", json={"name": "舊信用卡"})
+    assert res.status_code == 200
+    assert res.json()["data"]["name"] == "舊信用卡"
+    assert res.json()["data"]["amount"] == "0.00"
+
+
+async def test_update_paid_off_liability_interest_rate_only_keeps_amount_zero(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "liability-paid-off-rate@example.com")
+    liability_uid = await _make_paid_off_liability(client)
+
+    res = await client.patch(f"/api/v1/liabilities/{liability_uid}", json={"interest_rate": "1.50"})
+    assert res.status_code == 200
+    assert res.json()["data"]["interest_rate"] == "1.50"
+    assert res.json()["data"]["amount"] == "0.00"
+
+
+async def test_update_liability_with_zero_amount_returns_422(client: AsyncClient) -> None:
+    await _register_and_login(client, "liability-update-zero@example.com")
+    liability_uid = await _make_liability(client, "500.00")
+
+    res = await client.patch(f"/api/v1/liabilities/{liability_uid}", json={"amount": "0.00"})
+    assert res.status_code == 422
+    get_res = await client.get(f"/api/v1/liabilities/{liability_uid}")
+    assert get_res.json()["data"]["amount"] == "500.00"

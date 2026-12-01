@@ -159,7 +159,18 @@ async def list_transactions(
     tags_by_uid = await repo.list_tags_by_transaction_uids(
         [t.transaction_uid for t in transactions]
     )
-    items = [_to_response(t, tags_by_uid[t.transaction_uid]) for t in transactions]
+    counterparts = await repo.list_transfer_counterpart_account_uids(
+        current_user.user_uid,
+        [t.transfer_group_uid for t in transactions if t.transfer_group_uid is not None],
+    )
+    items = [
+        _to_response(
+            t,
+            tags_by_uid[t.transaction_uid],
+            counterpart_account_uid=counterparts.get(t.transaction_uid),
+        )
+        for t in transactions
+    ]
     return success(data=TransactionListResponse(items=items, total=total))
 
 
@@ -176,7 +187,20 @@ async def get_transaction(
     if transaction is None:
         raise NotFoundError(_NOT_FOUND_DETAIL)
     tags = list(await repo.list_tags_for_transaction_uid(transaction.transaction_uid))
-    return success(data=_to_response(transaction, tags))
+    counterparts = (
+        await repo.list_transfer_counterpart_account_uids(
+            current_user.user_uid, [transaction.transfer_group_uid]
+        )
+        if transaction.transfer_group_uid is not None
+        else {}
+    )
+    return success(
+        data=_to_response(
+            transaction,
+            tags,
+            counterpart_account_uid=counterparts.get(transaction.transaction_uid),
+        )
+    )
 
 
 @router.patch(
