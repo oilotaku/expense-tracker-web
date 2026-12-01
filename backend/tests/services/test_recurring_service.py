@@ -67,9 +67,9 @@ async def _make_rule(
     """`day_of_month` 為既有測試的相容捷徑：換算成 2020-01-<day> 的 `anchor_date`（早於所有測試
     的 `as_of`），`month`/1 的到期判斷只看日部分，故不影響既有案例的既有行為。
 
-    `created_on`：規則建立日（`API_TZ` 日曆日）。服務層在 `last_generated_date` 為 NULL 時以建立日
-    為起算下限；測試的 `as_of` 是過去日期，不指定就會以 DB `now()`（真實今天）為建立日，
-    什麼都不產生。
+    `created_on`：規則建立日（`API_TZ` 日曆日）。服務層在 `last_generated_date` 為 NULL 時，起算日
+    是建立日的**隔天**（建立當天不產生）；測試的 `as_of` 是過去日期，不指定就會以 DB `now()`
+    （真實今天）為建立日，什麼都不產生。要讓第一次執行當天就產生，`created_on` 須早於該日。
     `last_generated_date`：模擬已產生過到期日（或上線回填值）的規則。
     """
     resolved_anchor = anchor_date if anchor_date is not None else date(2020, 1, day_of_month or 1)
@@ -181,7 +181,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("299.00"),
         )
 
@@ -207,7 +207,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=20,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
         )
 
         service = RecurringService(db)
@@ -227,7 +227,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=10,
-            created_on=date(2026, 9, 10),
+            created_on=date(2026, 9, 9),
         )
 
         service = RecurringService(db)
@@ -255,7 +255,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=5,
-            created_on=date(2026, 9, 5),
+            created_on=date(2026, 9, 4),
         )
 
         service = RecurringService(db)
@@ -279,7 +279,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=31,
-            created_on=date(year, 2, expected_day - 1),
+            created_on=date(year, 2, expected_day - 2),
         )
 
         service = RecurringService(db)
@@ -305,7 +305,7 @@ class TestGenerateDueTransactions:
             account_uid=account_uid,
             category_uid=category_uid,
             anchor_date=date(2026, 1, 15),
-            created_on=date(2026, 2, 15),
+            created_on=date(2026, 2, 14),
             interval_unit=RecurringIntervalUnit.MONTH,
             interval_count=3,
         )
@@ -332,7 +332,7 @@ class TestGenerateDueTransactionsWithLiability:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("300.00"),
             liability_uid=liability_uid,
         )
@@ -365,7 +365,7 @@ class TestGenerateDueTransactionsWithLiability:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("500.00"),
             liability_uid=liability_uid,
         )
@@ -402,7 +402,7 @@ class TestGenerateDueTransactionsWithLiability:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("500.00"),
             liability_uid=liability_uid,
         )
@@ -426,7 +426,7 @@ class TestGenerateDueTransactionsWithLiability:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("300.00"),
             liability_uid=liability_uid,
         )
@@ -452,7 +452,7 @@ class TestGenerateDueTransactionsWithLiability:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
             amount=Decimal("300.00"),
             liability_uid=liability_uid,
         )
@@ -487,7 +487,7 @@ class TestGenerateDueTransactionsSkipsInactiveRules:
             account_uid=account_uid,
             category_uid=category_uid,
             day_of_month=15,
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
         )
         rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
         assert rule is not None
@@ -527,7 +527,7 @@ class TestDeletedAccount:
             account_uid=deleted_account,
             category_uid=category_uid,
             day_of_month=1,
-            created_on=date(2026, 10, 1),
+            created_on=date(2026, 9, 30),
         )
         await _make_rule(
             db,
@@ -535,7 +535,7 @@ class TestDeletedAccount:
             account_uid=live_account,
             category_uid=category_uid,
             day_of_month=1,
-            created_on=date(2026, 10, 1),
+            created_on=date(2026, 9, 30),
         )
         assert await AccountRepository(db).soft_delete(deleted_account, user_uid)
 
@@ -589,7 +589,7 @@ class TestDateBasedIdempotency:
             category_uid=category_uid,
             anchor_date=date(2026, 9, 7),  # 週一
             interval_unit=RecurringIntervalUnit.WEEK,
-            created_on=date(2026, 9, 7),
+            created_on=date(2026, 9, 6),
         )
 
         service = RecurringService(db)
@@ -613,7 +613,7 @@ class TestDateBasedIdempotency:
             account_uid=account_uid,
             category_uid=category_uid,
             anchor_date=date(2026, 1, 5),
-            created_on=date(2026, 1, 1),
+            created_on=date(2025, 12, 31),
             last_generated_date=date(2026, 8, 5),
         )
 
@@ -638,7 +638,7 @@ class TestDateBasedIdempotency:
             category_uid=category_uid,
             anchor_date=date(2026, 9, 7),
             interval_unit=RecurringIntervalUnit.WEEK,
-            created_on=date(2026, 9, 14),
+            created_on=date(2026, 9, 13),
         )
 
         service = RecurringService(db)
@@ -665,7 +665,7 @@ class TestDateBasedIdempotency:
             category_uid=category_uid,
             anchor_date=date(2026, 1, 5),  # 每週一
             interval_unit=RecurringIntervalUnit.WEEK,
-            created_on=date(2026, 1, 1),
+            created_on=date(2025, 12, 31),
             last_generated_date=date(2026, 8, 31),
         )
 
@@ -705,7 +705,7 @@ class TestDateBasedIdempotency:
             category_uid=category_uid,
             anchor_date=date(2025, 3, 10),
             interval_unit=RecurringIntervalUnit.YEAR,
-            created_on=date(2025, 3, 1),
+            created_on=date(2025, 2, 28),
             last_generated_date=date(2025, 3, 10),
         )
 
@@ -736,7 +736,7 @@ class TestDateBasedIdempotency:
             account_uid=account_uid,
             category_uid=category_uid,
             anchor_date=date(2026, 6, 3),
-            created_on=date(2026, 6, 1),
+            created_on=date(2026, 5, 31),
             last_generated_date=date(2026, 9, 15),
         )
 
@@ -766,7 +766,7 @@ class TestDateBasedIdempotency:
             interval_unit=RecurringIntervalUnit.WEEK,
             amount=Decimal("300.00"),
             liability_uid=liability_uid,
-            created_on=date(2026, 9, 1),
+            created_on=date(2026, 8, 31),
             last_generated_date=date(2026, 9, 7),
         )
 
@@ -797,7 +797,7 @@ class TestDateBasedIdempotencyBoundaries:
             category_uid=category_uid,
             anchor_date=date(2025, 3, 10),
             interval_unit=RecurringIntervalUnit.YEAR,
-            created_on=date(2025, 3, 1),
+            created_on=date(2025, 2, 28),
             last_generated_date=date(2025, 3, 10),
         )
 
@@ -820,14 +820,14 @@ class TestDateBasedIdempotencyBoundaries:
         user_uid = await _make_user(db, "s120-new-rule@example.com")
         account_uid = await _make_account(db, user_uid)
         category_uid = await _make_category(db, user_uid)
-        # 今天 9/15 建立、錨定日 6/20（每月 20 號）：8/20 雖在 31 天內，但早於建立日，不回補
+        # 9/14 建立、今天 9/15、錨定日 6/20（每月 20 號）：8/20 雖在 31 天內，但早於建立日，不回補
         rule_uid = await _make_rule(
             db,
             user_uid=user_uid,
             account_uid=account_uid,
             category_uid=category_uid,
             anchor_date=date(2026, 6, 20),
-            created_on=date(2026, 9, 15),
+            created_on=date(2026, 9, 14),
         )
 
         generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 9, 15))
@@ -836,6 +836,32 @@ class TestDateBasedIdempotencyBoundaries:
         rule = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
         assert rule is not None
         assert rule.last_generated_date is None
+
+    async def test_s120_boundary_rule_created_on_due_date_does_not_backfill_creation_day(
+        self, db: AsyncSession
+    ) -> None:
+        # 「記一筆＋固定收支」：當天手動記一筆，同時建立 anchor_date=今天的規則；隔天排程不得再補
+        # 一筆「今天」的交易（會與手動記的那筆重複）
+        user_uid = await _make_user(db, "s120-created-today@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 9, 15),
+            created_on=date(2026, 9, 15),
+        )
+
+        service = RecurringService(db)
+        next_morning = await service.generate_due_transactions(as_of=date(2026, 9, 16))
+        next_due = await service.generate_due_transactions(as_of=date(2026, 10, 15))
+
+        assert next_morning == []
+        assert len(next_due) == 1
+        assert to_api_tz(next_due[0].transaction_date).date() == date(2026, 10, 15)
+        assert await _transaction_dates(db, user_uid) == [date(2026, 10, 15)]
 
     async def test_resume_after_10_day_pause_does_not_backfill_paused_due_dates(
         self, db: AsyncSession
@@ -850,7 +876,7 @@ class TestDateBasedIdempotencyBoundaries:
             category_uid=category_uid,
             anchor_date=date(2026, 9, 7),  # 每週一
             interval_unit=RecurringIntervalUnit.WEEK,
-            created_on=date(2026, 9, 7),
+            created_on=date(2026, 9, 6),
         )
         service = RecurringService(db)
         await service.generate_due_transactions(as_of=date(2026, 9, 7))
@@ -880,7 +906,7 @@ class TestDateBasedIdempotencyBoundaries:
             category_uid=category_uid,
             anchor_date=date(2026, 9, 7),
             interval_unit=RecurringIntervalUnit.WEEK,
-            created_on=date(2026, 9, 7),
+            created_on=date(2026, 9, 6),
             last_generated_date=date(2026, 9, 14),
         )
 

@@ -8,8 +8,10 @@
 - 冪等與補產生（v1.2.0）：`RecurringRule.last_generated_date` 記錄最近一次已產生的到期日。每次執行
   從「起算日」到今天逐日找出到期日，每個到期日產生一筆、交易日期用**到期日**，產生後把
   `last_generated_date` 推進到該到期日——同一規則同一到期日只會產生一筆，排程漏跑的日子下次補上。
-  起算日取下列最晚者：`last_generated_date` 隔天（為 NULL 時改用規則建立日，避免新規則回頭產生
-  建立前的日期）、`anchor_date`、今天往回 31 天；早於 31 天下限的到期日不產生，每條規則只記一筆
+  起算日取下列最晚者：`last_generated_date` 隔天（為 NULL 時改用規則建立日的**隔天**：不回頭產生
+  建立前的日期，也不產生建立當天——「記一筆＋固定收支」會在建立規則的同時手動記一筆當天的交易，
+  隔天排程若再補建立當天那期就會重複記帳）、`anchor_date`、今天往回 31 天；早於 31 天下限的
+  到期日不產生，每條規則只記一筆
   warning，並把 `last_generated_date` 推進到下限前一天（之後不再重複警告）。舊欄位
   `last_generated_year_month` 照舊寫入但不再用來過濾。
 - 「今天」「建立日」以 `Settings.API_TZ`（使用者日曆）認定，不是 UTC（→ CORE-041）；每個到期日的跨表
@@ -184,13 +186,16 @@ class RecurringService:
 
 
 def _generation_start(rule: RecurringRule) -> date:
-    """未套 31 天下限的起算日：`last_generated_date` 隔天（NULL 時用建立日）與 `anchor_date`
-    取較晚者。"""
+    """未套 31 天下限的起算日：`last_generated_date` 的隔天與 `anchor_date` 取較晚者。
+
+    `last_generated_date` 為 NULL（從未產生過）時改用建立日（`API_TZ`）的隔天：建立當天不產生，
+    避免與建立規則當下手動記的那筆（「記一筆＋固定收支」）重複。
+    """
     if rule.last_generated_date is not None:
-        floor = rule.last_generated_date + timedelta(days=1)
+        last_handled = rule.last_generated_date
     else:
-        floor = to_api_tz(rule.created_at).date()
-    return max(floor, rule.anchor_date)
+        last_handled = to_api_tz(rule.created_at).date()
+    return max(last_handled + timedelta(days=1), rule.anchor_date)
 
 
 def _due_dates_between(rule: RecurringRule, start: date, end: date) -> list[date]:

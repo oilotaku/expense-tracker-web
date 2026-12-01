@@ -74,7 +74,7 @@ class RecurringRule(BaseModel):
     anchor_date: Mapped[date] = mapped_column(Date, nullable=False)
     # 舊欄位：產生成功後寫入該次到期日的 "YYYY-MM"；v1.2.0 起不再用於冪等過濾，保留照寫（→ DB-033）
     last_generated_year_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
-    # 最近一次已產生的到期日；None = 尚未產生過（起算日改看建立日，見 RecurringService）。
+    # 最近一次已產生的到期日；None = 尚未產生過（起算日改用建立日隔天，見 RecurringService）。
     # 恢復暫停的規則時會推進到「恢復前一天」，暫停期間的到期日不補（見 RecurringRuleRepository）
     last_generated_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # 連結負債定期還款（→ RecurringService）；None = 一般收支週期性交易
