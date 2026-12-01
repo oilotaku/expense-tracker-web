@@ -21,7 +21,7 @@ xcodegen generate && open ExpenseTracker.xcodeproj
 
 ## 邏輯測試
 
-金額解析與四捨五入、還款金額驗證、伺服器位址整理、離線佇列判斷放在 `ExpenseTracker/Core/Logic/`（只能 `import Foundation`，同時編進 App），由 `Package.swift` 包成套件，測試在 `Tests/LogicTests/`。Linux 與 macOS 都能跑：
+金額型別（`Money`）、金額解析與四捨五入、還款金額驗證、負債表單的儲存判斷（含 `LiabilityWrite`）、伺服器位址整理、離線佇列判斷放在 `ExpenseTracker/Core/Logic/`（只能 `import Foundation`，同時編進 App），由 `Package.swift` 包成套件，測試在 `Tests/LogicTests/`。Linux 與 macOS 都能跑：
 
 ```bash
 # 在 repo 根目錄（無 Swift 環境時用官方映像；產生的 ios/.build/ 已忽略）
