@@ -1,7 +1,7 @@
 ---
 id: task-006
 title: 交易清單載入更多與篩選、金額格式 e2e
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-004, task-005]
 affected_files:
@@ -15,9 +15,9 @@ rules: [rules/20-backend/07-testing.md, rules/10-frontend/06-rwd.md]
 
 ## Acceptance
 
-- [ ] `[ -f frontend/e2e/transactions-load-more.spec.ts ]` 且 `npx playwright test e2e/transactions-load-more.spec.ts --list` 列出的案例名稱含 S120-07、S120-08、S120-10、S120-11
-- [ ] `grep -c "auth/register" frontend/e2e/transactions-load-more.spec.ts` 為 0（不建帳號）
-- [ ] `npm run lint && npm run typecheck` 全綠
+- [x] `[ -f frontend/e2e/transactions-load-more.spec.ts ]` 且 `npx playwright test e2e/transactions-load-more.spec.ts --list` 列出的案例名稱含 S120-07、S120-08、S120-10、S120-11
+- [x] `grep -c "auth/register" frontend/e2e/transactions-load-more.spec.ts` 為 0（不建帳號）
+- [x] `npm run lint && npm run typecheck` 全綠
 - [ ] 實際執行列為手動步驟：部署後對正式站執行本 spec 全綠（由主代理在部署後執行並回報）
 
 ## 必讀檔（Just-in-time）

@@ -1,7 +1,7 @@
 ---
 id: task-009
 title: CHANGELOG 與版號對齊
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-001, task-002, task-003, task-004, task-005, task-006, task-007, task-008]
 affected_files:
