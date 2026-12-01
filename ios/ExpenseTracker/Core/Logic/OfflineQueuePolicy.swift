@@ -1,13 +1,16 @@
 import Foundation
 
-/// Rules for new transactions recorded while offline (S120-15), mirroring
+/// Rules for new transactions recorded while offline (S120-15), used by
 /// TransactionFormView.postOrQueue and AppState.uploadPending. Foundation-only types:
-/// callers translate APIError / PendingWrite.Status to these.
+/// callers translate APIError to `SendResult`.
 enum OfflineQueuePolicy {
-    /// Mirrors PendingWrite.Status.
-    enum Status: Equatable {
+    /// PendingWrite.Status; the raw strings are what pending.json stores.
+    enum Status: String, Codable {
+        /// sent automatically once the server is reachable
         case waiting
+        /// the last attempt timed out mid-flight: it may already be on the server, so the user decides
         case uncertain
+        /// the server rejected it (e.g. the account was deleted meanwhile)
         case failed
     }
 
@@ -30,8 +33,8 @@ enum OfflineQueuePolicy {
         case markFailed
     }
 
-    struct Step<ID> {
-        let id: ID
+    struct Step<Item> {
+        let item: Item
         let action: Action
     }
 
@@ -54,18 +57,21 @@ enum OfflineQueuePolicy {
     }
 
     /// One automatic upload pass, oldest first. Only `.waiting` items are sent, so an item that may
-    /// already be on the server is never resent automatically. Stops at the first item that has to
+    /// already be on the server is never resent automatically. Each result goes to `onStep` before the
+    /// next item is sent, so the caller can persist it right away. Stops at the first item that has to
     /// keep waiting (nothing behind it jumps ahead) or turns uncertain.
-    static func uploadPass<ID>(_ queue: [(id: ID, status: Status)],
-                               send: (ID) async -> SendResult) async -> [Step<ID>] {
-        var steps: [Step<ID>] = []
-        for item in queue where item.status == .waiting {
-            let next = action(for: await send(item.id))
-            steps.append(Step(id: item.id, action: next))
-            if next == .keepWaiting || next == .markUncertain { break }
+    static func uploadPass<Item>(_ queue: [(item: Item, status: Status)],
+                                 send: (Item) async -> SendResult,
+                                 onStep: (Step<Item>) async -> Void) async -> [Step<Item>] {
+        var steps: [Step<Item>] = []
+        for entry in queue where entry.status == .waiting {
+            let step = Step(item: entry.item, action: action(for: await send(entry.item)))
+            await onStep(step)
+            steps.append(step)
+            if step.action == .keepWaiting || step.action == .markUncertain { break }
         }
         return steps
     }
 }
 
-extension OfflineQueuePolicy.Step: Equatable where ID: Equatable {}
+extension OfflineQueuePolicy.Step: Equatable where Item: Equatable {}

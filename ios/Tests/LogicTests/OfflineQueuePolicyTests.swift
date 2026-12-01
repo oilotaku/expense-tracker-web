@@ -1,8 +1,9 @@
+import Foundation
 import XCTest
 @testable import ExpenseTrackerLogic
 
 private typealias Policy = OfflineQueuePolicy
-private typealias Queue = [(id: String, status: OfflineQueuePolicy.Status)]
+private typealias Queue = [(item: String, status: OfflineQueuePolicy.Status)]
 
 /// Answers each send from a per-item script (default: success) and records every request it receives.
 private final class FakeServer {
@@ -21,17 +22,19 @@ private final class FakeServer {
 }
 
 /// What AppState does with each step: uploaded items leave the queue, marked items change status.
-private func applying(_ steps: [Policy.Step<String>], to queue: Queue) -> Queue {
-    var q = queue
-    for step in steps {
-        switch step.action {
-        case .remove: q.removeAll { $0.id == step.id }
-        case .keepWaiting: break
-        case .markUncertain: if let i = q.firstIndex(where: { $0.id == step.id }) { q[i].status = .uncertain }
-        case .markFailed: if let i = q.firstIndex(where: { $0.id == step.id }) { q[i].status = .failed }
-        }
+private func apply(_ step: Policy.Step<String>, to queue: inout Queue) {
+    switch step.action {
+    case .remove: queue.removeAll { $0.item == step.item }
+    case .keepWaiting: break
+    case .markUncertain: if let i = queue.firstIndex(where: { $0.item == step.item }) { queue[i].status = .uncertain }
+    case .markFailed: if let i = queue.firstIndex(where: { $0.item == step.item }) { queue[i].status = .failed }
     }
-    return q
+}
+
+/// One pass the way AppState runs it: each result is written back to the queue before the next send.
+private func runPass(_ queue: inout Queue, on server: FakeServer) async -> [Policy.Step<String>] {
+    let snapshot = queue
+    return await Policy.uploadPass(snapshot, send: { server.send($0) }, onStep: { apply($0, to: &queue) })
 }
 
 private let timeout = Policy.SendResult.apiError(status: -1, notSent: false)
@@ -86,19 +89,74 @@ final class OfflineQueuePolicyTests: XCTestCase {
         XCTAssertEqual(Policy.action(for: .apiError(status: -2, notSent: false)), .markFailed)
     }
 
+    // MARK: stored status (pending.json keeps these strings)
+
+    func test_statusKeepsItsStoredStrings() throws {
+        XCTAssertEqual(Policy.Status.waiting.rawValue, "waiting")
+        XCTAssertEqual(Policy.Status.uncertain.rawValue, "uncertain")
+        XCTAssertEqual(Policy.Status.failed.rawValue, "failed")
+        let decoded = try JSONDecoder().decode([Policy.Status].self, from: Data(#"["waiting","uncertain","failed"]"#.utf8))
+        XCTAssertEqual(decoded, [.waiting, .uncertain, .failed])
+    }
+
+    // MARK: each result is written back before the next item is sent
+
+    func test_eachStepIsReportedBeforeTheNextItemIsSent() async {
+        var events: [String] = []
+        let queue: Queue = [("a", .waiting), ("b", .waiting)]
+
+        _ = await Policy.uploadPass(queue, send: { id in
+            events.append("send \(id)")
+            return .success
+        }, onStep: { step in
+            events.append("step \(step.item)")
+        })
+
+        XCTAssertEqual(events, ["send a", "step a", "send b", "step b"])
+    }
+
+    func test_afterKeepWaitingLaterItemsAreNeitherSentNorReported() async {
+        var events: [String] = []
+        let queue: Queue = [("a", .waiting), ("b", .waiting), ("c", .waiting)]
+
+        let steps = await Policy.uploadPass(queue, send: { id in
+            events.append("send \(id)")
+            return id == "b" ? offline : .success
+        }, onStep: { step in
+            events.append("step \(step.item)")
+        })
+
+        XCTAssertEqual(events, ["send a", "step a", "send b", "step b"])
+        XCTAssertEqual(steps, [.init(item: "a", action: .remove), .init(item: "b", action: .keepWaiting)])
+    }
+
+    func test_S120_15_afterUncertainLaterItemsAreNeitherSentNorReported() async {
+        var events: [String] = []
+        let queue: Queue = [("a", .waiting), ("b", .waiting)]
+
+        let steps = await Policy.uploadPass(queue, send: { id in
+            events.append("send \(id)")
+            return timeout
+        }, onStep: { step in
+            events.append("step \(step.item)")
+        })
+
+        XCTAssertEqual(events, ["send a", "step a"])
+        XCTAssertEqual(steps, [.init(item: "a", action: .markUncertain)])
+    }
+
     // MARK: upload passes after reconnecting
 
     func test_S120_15_afterReconnectEachQueuedItemIsUploadedOnceInOrder() async {
         let server = FakeServer()
         var queue: Queue = [("a", .waiting), ("b", .waiting), ("c", .waiting)]
 
-        let first = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(first, [.init(id: "a", action: .remove), .init(id: "b", action: .remove), .init(id: "c", action: .remove)])
-        queue = applying(first, to: queue)
+        let first = await runPass(&queue, on: server)
+        XCTAssertEqual(first, [.init(item: "a", action: .remove), .init(item: "b", action: .remove), .init(item: "c", action: .remove)])
         XCTAssertTrue(queue.isEmpty)
 
         // reconnect fires again (reachability + 30 s monitor): nothing left to send
-        let second = await Policy.uploadPass(queue) { server.send($0) }
+        let second = await runPass(&queue, on: server)
         XCTAssertTrue(second.isEmpty)
         XCTAssertEqual(server.received, ["a", "b", "c"])
     }
@@ -108,17 +166,15 @@ final class OfflineQueuePolicyTests: XCTestCase {
         server.script["b"] = [timeout]
         var queue: Queue = [("a", .waiting), ("b", .waiting), ("c", .waiting)]
 
-        let first = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(first, [.init(id: "a", action: .remove), .init(id: "b", action: .markUncertain)])
-        queue = applying(first, to: queue)
+        let first = await runPass(&queue, on: server)
+        XCTAssertEqual(first, [.init(item: "a", action: .remove), .init(item: "b", action: .markUncertain)])
 
-        let second = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(second, [.init(id: "c", action: .remove)])
-        queue = applying(second, to: queue)
+        let second = await runPass(&queue, on: server)
+        XCTAssertEqual(second, [.init(item: "c", action: .remove)])
 
-        let third = await Policy.uploadPass(queue) { server.send($0) }
+        let third = await runPass(&queue, on: server)
         XCTAssertTrue(third.isEmpty)
-        XCTAssertEqual(queue.map { $0.id }, ["b"])
+        XCTAssertEqual(queue.map { $0.item }, ["b"])
         XCTAssertEqual(queue.map { $0.status }, [.uncertain])
         XCTAssertEqual(server.count("b"), 1)
     }
@@ -126,10 +182,10 @@ final class OfflineQueuePolicyTests: XCTestCase {
     func test_S120_15_gateway504IsMarkedUncertainAndStopsThePass() async {
         let server = FakeServer()
         server.script["a"] = [.apiError(status: 504, notSent: false)]
-        let queue: Queue = [("a", .waiting), ("b", .waiting)]
+        var queue: Queue = [("a", .waiting), ("b", .waiting)]
 
-        let steps = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(steps, [.init(id: "a", action: .markUncertain)])
+        let steps = await runPass(&queue, on: server)
+        XCTAssertEqual(steps, [.init(item: "a", action: .markUncertain)])
         XCTAssertEqual(server.received, ["a"])
     }
 
@@ -138,31 +194,31 @@ final class OfflineQueuePolicyTests: XCTestCase {
         server.script["a"] = [offline]
         var queue: Queue = [("a", .waiting), ("b", .waiting)]
 
-        let first = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(first, [.init(id: "a", action: .keepWaiting)])
-        queue = applying(first, to: queue)
+        let first = await runPass(&queue, on: server)
+        XCTAssertEqual(first, [.init(item: "a", action: .keepWaiting)])
         XCTAssertEqual(queue.map { $0.status }, [.waiting, .waiting])
 
-        let second = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(second, [.init(id: "a", action: .remove), .init(id: "b", action: .remove)])
+        let second = await runPass(&queue, on: server)
+        XCTAssertEqual(second, [.init(item: "a", action: .remove), .init(item: "b", action: .remove)])
         XCTAssertEqual(server.received, ["a", "a", "b"])
     }
 
     func test_rejectedItemIsMarkedFailedAndThePassContinues() async {
         let server = FakeServer()
         server.script["a"] = [.apiError(status: 422, notSent: false)]
-        let queue: Queue = [("a", .waiting), ("b", .waiting)]
+        var queue: Queue = [("a", .waiting), ("b", .waiting)]
 
-        let steps = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(steps, [.init(id: "a", action: .markFailed), .init(id: "b", action: .remove)])
+        let steps = await runPass(&queue, on: server)
+        XCTAssertEqual(steps, [.init(item: "a", action: .markFailed), .init(item: "b", action: .remove)])
+        XCTAssertEqual(queue.map { $0.status }, [.failed])
     }
 
     func test_onlyWaitingItemsAreSentAutomatically() async {
         let server = FakeServer()
-        let queue: Queue = [("a", .uncertain), ("b", .failed), ("c", .waiting)]
+        var queue: Queue = [("a", .uncertain), ("b", .failed), ("c", .waiting)]
 
-        let steps = await Policy.uploadPass(queue) { server.send($0) }
-        XCTAssertEqual(steps, [.init(id: "c", action: .remove)])
+        let steps = await runPass(&queue, on: server)
+        XCTAssertEqual(steps, [.init(item: "c", action: .remove)])
         XCTAssertEqual(server.received, ["c"])
     }
 }
