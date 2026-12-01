@@ -4,11 +4,16 @@ import Foundation
 enum AmountParsing {
     private static let posix = Locale(identifier: "en_US_POSIX")
 
-    /// Money fields: "7,400" → 7400; nil when empty or not a number. The API accepts at most 2 decimal places.
-    static func parseAmount(_ s: String) -> Decimal? {
+    /// "7,400.5" → 7400.5, no rounding; nil when empty or not a number. Zero and negatives pass through.
+    static func parse(_ s: String) -> Decimal? {
         let cleaned = s.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
-        guard !cleaned.isEmpty, let v = Decimal(string: cleaned, locale: posix) else { return nil }
-        return roundToCents(v)
+        guard !cleaned.isEmpty else { return nil }
+        return Decimal(string: cleaned, locale: posix)
+    }
+
+    /// Money fields: `parse` rounded to cents, since the API accepts at most 2 decimal places.
+    static func parseAmount(_ s: String) -> Decimal? {
+        parse(s).map(roundToCents)
     }
 
     /// Half away from zero at the third decimal (NSDecimalRound `.plain`): 1.005 → 1.01, -1.005 → -1.01.

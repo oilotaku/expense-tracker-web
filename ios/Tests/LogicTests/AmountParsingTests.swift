@@ -36,6 +36,24 @@ final class AmountParsingTests: XCTestCase {
         XCTAssertEqual(AmountParsing.parseAmount("-1.005"), dec("-1.01"))
     }
 
+    // Unrounded parse (MoneyFormat.parse, e.g. holding quantities)
+
+    func test_parseKeepsAllDecimals() {
+        XCTAssertEqual(AmountParsing.parse("1.2345"), dec("1.2345"))
+        XCTAssertEqual(AmountParsing.parse(" 7,400.005 "), dec("7400.005"))
+    }
+
+    func test_parseAcceptsZeroAndNegative() {
+        XCTAssertEqual(AmountParsing.parse("0"), dec("0"))
+        XCTAssertEqual(AmountParsing.parse("-3"), dec("-3"))
+    }
+
+    func test_parseEmptyOrNonNumericIsNil() {
+        XCTAssertNil(AmountParsing.parse(""))
+        XCTAssertNil(AmountParsing.parse(" "))
+        XCTAssertNil(AmountParsing.parse("abc"))
+    }
+
     func test_roundToCents() {
         XCTAssertEqual(AmountParsing.roundToCents(dec("0.125")), dec("0.13"))
         XCTAssertEqual(AmountParsing.roundToCents(dec("0.124")), dec("0.12"))
