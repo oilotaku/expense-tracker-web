@@ -2,3 +2,5 @@
 ExpenseTracker.xcodeproj/
 ExpenseTracker/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 build/
+# swift test (Package.swift)
+.build/
