@@ -5,15 +5,20 @@
 （→ BE-080/081，見 `tests/conftest.py`）。
 """
 
+import importlib.util
 import logging
 from calendar import isleap
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
+from types import ModuleType
 from uuid import UUID
 
 import pytest
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
 from app.models.transaction import TransactionType
 from app.repositories.account_repository import AccountRepository
@@ -917,3 +922,345 @@ class TestDateBasedIdempotencyBoundaries:
         assert resumed.last_generated_date == date(2026, 9, 14)
         generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 9, 14))
         assert generated == []
+
+
+async def _update_schedule(
+    db: AsyncSession,
+    rule_uid: UUID,
+    user_uid: UUID,
+    *,
+    anchor_date: date | None = None,
+    interval_unit: RecurringIntervalUnit | None = None,
+    interval_count: int | None = None,
+) -> RecurringRule:
+    """模擬編輯表單送出（PATCH 走的同一條 `update_fields`）。"""
+    repo = RecurringRuleRepository(db)
+    rule = await repo.find_by_recurring_rule_uid(rule_uid, user_uid)
+    assert rule is not None
+    return await repo.update_fields(
+        rule,
+        account_uid=None,
+        category_uid=None,
+        description=None,
+        amount=None,
+        transaction_type=None,
+        payment_method=None,
+        interval_unit=interval_unit,
+        interval_count=interval_count,
+        anchor_date=anchor_date,
+        updated_by=user_uid,
+    )
+
+
+class TestScheduleChangeWithinPaidPeriod:
+    """AD-013：同一期已產生後改起算日 / 週期，不得在同一期再產生（或補產生）一筆。"""
+
+    async def _monthly_rule_paid_on_dec_5(self, db: AsyncSession, email: str) -> tuple[UUID, UUID]:
+        user_uid = await _make_user(db, email)
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 1, 5),
+            created_on=date(2025, 12, 31),
+            last_generated_date=date(2026, 12, 5),
+        )
+        return user_uid, rule_uid
+
+    async def test_s120_ad013_monthly_moved_later_in_paid_month_does_not_generate_again(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid, rule_uid = await self._monthly_rule_paid_on_dec_5(db, "ad013-later@example.com")
+
+        # 12/7 把每月 5 號改成每月 10 號
+        await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 1, 10))
+
+        service = RecurringService(db)
+        same_month = await service.generate_due_transactions(as_of=date(2026, 12, 10))
+        next_month = await service.generate_due_transactions(as_of=date(2027, 1, 10))
+
+        assert same_month == []
+        assert len(next_month) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2027, 1, 10)]
+
+    async def test_s120_ad013_monthly_moved_earlier_generates_from_next_month(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid, rule_uid = await self._monthly_rule_paid_on_dec_5(db, "ad013-earlier@example.com")
+
+        rule = await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 1, 3))
+        assert rule.last_generated_date == date(2026, 12, 5)
+
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2027, 1, 3))
+
+        assert len(generated) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2027, 1, 3)]
+
+    async def test_s120_ad013_monthly_moved_to_passed_day_is_not_backfilled(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid, rule_uid = await self._monthly_rule_paid_on_dec_5(db, "ad013-passed@example.com")
+
+        # 12/7 改成每月 6 號：12/6 已過、落在補產生區間，但本月已付過
+        await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 1, 6))
+
+        service = RecurringService(db)
+        next_run = await service.generate_due_transactions(as_of=date(2026, 12, 8))
+        next_month = await service.generate_due_transactions(as_of=date(2027, 1, 6))
+
+        assert next_run == []
+        assert len(next_month) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2027, 1, 6)]
+
+    async def test_s120_ad013_month_not_yet_paid_still_generates_after_change(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "ad013-unpaid@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 1, 20),
+            created_on=date(2025, 12, 31),
+            last_generated_date=date(2026, 11, 20),
+        )
+
+        # 12/7 把每月 20 號改成 10 號：12 月還沒付，不能擋
+        rule = await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 1, 10))
+        assert rule.last_generated_date == date(2026, 11, 20)
+
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 12, 10))
+
+        assert len(generated) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2026, 12, 10)]
+
+    async def test_s120_ad013_weekly_moved_later_in_paid_week_does_not_generate_again(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "ad013-weekly@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 11, 30),  # 每週一
+            interval_unit=RecurringIntervalUnit.WEEK,
+            created_on=date(2026, 11, 29),
+            last_generated_date=date(2026, 12, 7),  # 本週一已產生
+        )
+
+        # 同週週二改成每週三
+        await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 12, 9))
+
+        service = RecurringService(db)
+        this_wednesday = await service.generate_due_transactions(as_of=date(2026, 12, 9))
+        next_wednesday = await service.generate_due_transactions(as_of=date(2026, 12, 16))
+
+        assert this_wednesday == []
+        assert len(next_wednesday) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2026, 12, 16)]
+
+    async def test_s120_ad013_form_resubmitting_unchanged_values_keeps_last_generated_date(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "ad013-unchanged@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        # 12/4 恢復暫停：last_generated_date 被推到 12/3（不是到期日），12/5 這期還沒付
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 1, 5),
+            created_on=date(2025, 12, 31),
+            last_generated_date=date(2026, 12, 3),
+        )
+
+        # 編輯表單把原值原封不動送回（有帶欄位、值沒變）
+        rule = await _update_schedule(
+            db,
+            rule_uid,
+            user_uid,
+            anchor_date=date(2026, 1, 5),
+            interval_unit=RecurringIntervalUnit.MONTH,
+            interval_count=1,
+        )
+        assert rule.last_generated_date == date(2026, 12, 3)
+
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 12, 5))
+        assert len(generated) == 1
+
+    async def test_s120_ad013_liability_rule_change_in_paid_month_does_not_repay_twice(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "ad013-liability@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        # 12/5 已扣過一期 300（剩 700）
+        liability_uid = await _make_liability(db, user_uid, Decimal("700.00"))
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 1, 5),
+            amount=Decimal("300.00"),
+            liability_uid=liability_uid,
+            created_on=date(2025, 12, 31),
+            last_generated_date=date(2026, 12, 5),
+        )
+
+        await _update_schedule(db, rule_uid, user_uid, anchor_date=date(2026, 1, 10))
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 12, 10))
+
+        assert generated == []
+        liability = await LiabilityRepository(db).find_by_liability_uid(liability_uid, user_uid)
+        assert liability is not None
+        assert liability.amount == Decimal("700.00")
+
+    async def test_s120_ad013_resume_and_change_in_same_update_still_generates_unpaid_month(
+        self, db: AsyncSession
+    ) -> None:
+        user_uid = await _make_user(db, "ad013-resume@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+        # 11/5 付過後暫停；12/7 同一次送出「恢復＋改成每月 10 號」：12 月沒付過，12/10 要產生
+        rule_uid = await _make_rule(
+            db,
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=category_uid,
+            anchor_date=date(2026, 1, 5),
+            created_on=date(2025, 12, 31),
+            last_generated_date=date(2026, 11, 5),
+        )
+        await _set_active(db, rule_uid, user_uid, is_active=False, today=date(2026, 11, 6))
+        repo = RecurringRuleRepository(db)
+        rule = await repo.find_by_recurring_rule_uid(rule_uid, user_uid)
+        assert rule is not None
+        await repo.update_fields(
+            rule,
+            account_uid=None,
+            category_uid=None,
+            description=None,
+            amount=None,
+            transaction_type=None,
+            payment_method=None,
+            interval_unit=None,
+            interval_count=None,
+            anchor_date=date(2026, 1, 10),
+            updated_by=user_uid,
+            is_active=True,
+            today=date(2026, 12, 7),
+        )
+        assert rule.last_generated_date == date(2026, 12, 6)
+
+        generated = await RecurringService(db).generate_due_transactions(as_of=date(2026, 12, 10))
+
+        assert len(generated) == 1
+        assert await _transaction_dates(db, user_uid) == [date(2026, 12, 10)]
+
+
+_BACKFILL_MIGRATION = (
+    Path(__file__).resolve().parents[2]
+    / "alembic"
+    / "versions"
+    / "2026_12_01_1437-data_backfill_recurring_rules_last_generated_date.py"
+)
+
+
+def _load_backfill_migration() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("backfill_migration", _BACKFILL_MIGRATION)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestLaunchBackfillSql:
+    """AD-012：上線回填對資料實際執行 migration 的 SQL（今天由 DB `now()` 依 API_TZ 決定）。"""
+
+    async def test_s120_05_backfill_keeps_todays_due_date_generatable_before_scheduler_runs(
+        self, db: AsyncSession
+    ) -> None:
+        api_tz = get_settings().API_TZ
+        today: date = (
+            await db.execute(text("SELECT (now() AT TIME ZONE :tz)::date").bindparams(tz=api_tz))
+        ).scalar_one()
+        this_month = f"{today.year:04d}-{today.month:02d}"
+
+        user_uid = await _make_user(db, "s120-05-backfill@example.com")
+        account_uid = await _make_account(db, user_uid)
+        category_uid = await _make_category(db, user_uid)
+
+        async def rule(
+            *, year_month: str | None, created_on: date | None, deleted: bool = False
+        ) -> RecurringRule:
+            rule_uid = await _make_rule(
+                db,
+                user_uid=user_uid,
+                account_uid=account_uid,
+                category_uid=category_uid,
+                anchor_date=date(2025, 1, 5),
+                created_on=created_on,
+            )
+            found = await RecurringRuleRepository(db).find_by_recurring_rule_uid(rule_uid, user_uid)
+            assert found is not None
+            # 模擬上線前：只有舊欄位有值、新欄位 NULL
+            found.last_generated_year_month = year_month
+            found.last_generated_date = None
+            found.is_deleted = deleted
+            await db.flush()
+            return found
+
+        paid_this_month = await rule(year_month=this_month, created_on=date(2025, 1, 1))
+        never_generated_old = await rule(year_month=None, created_on=date(2025, 1, 1))
+        never_generated_today = await rule(year_month=None, created_on=None)
+        unpaid_this_month = await rule(year_month="2020-01", created_on=date(2025, 1, 1))
+        deleted = await rule(year_month="2020-01", created_on=date(2025, 1, 1), deleted=True)
+        already_set = await rule(year_month=this_month, created_on=date(2025, 1, 1))
+        already_set.last_generated_date = date(2025, 6, 1)
+        await db.flush()
+
+        migration = _load_backfill_migration()
+        await db.execute(text(migration.BACKFILL_LAST_GENERATED_DATE_SQL).bindparams(api_tz=api_tz))
+
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT recurring_rule_uid, last_generated_date FROM recurring_rules"
+                    " WHERE recurring_rule_uid IN :uids"
+                ).bindparams(bindparam("uids", expanding=True)),
+                {
+                    "uids": [
+                        r.recurring_rule_uid
+                        for r in (
+                            paid_this_month,
+                            never_generated_old,
+                            never_generated_today,
+                            unpaid_this_month,
+                            deleted,
+                            already_set,
+                        )
+                    ]
+                },
+            )
+        ).all()
+        backfilled = {uid: value for uid, value in rows}
+
+        yesterday = today - timedelta(days=1)
+        assert backfilled[paid_this_month.recurring_rule_uid] == today
+        assert backfilled[never_generated_old.recurring_rule_uid] == yesterday
+        assert backfilled[never_generated_today.recurring_rule_uid] == today
+        assert backfilled[unpaid_this_month.recurring_rule_uid] == yesterday
+        assert backfilled[deleted.recurring_rule_uid] is None
+        assert backfilled[already_set.recurring_rule_uid] == date(2025, 6, 1)

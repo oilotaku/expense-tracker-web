@@ -10,6 +10,7 @@ from app.models.account import Account
 from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
 from app.models.transaction import TransactionType
 from app.utils.datetime import now_utc, to_api_tz
+from app.utils.recurring_schedule import last_due_date_in_period
 
 
 class RecurringRuleRepository:
@@ -88,6 +89,12 @@ class RecurringRuleRepository:
         today: date | None = None,
     ) -> RecurringRule:
         """`today` 供測試指定恢復當天（`API_TZ` 日曆日）；未指定時取現在時間轉 `API_TZ`。"""
+        # 用值比較：編輯表單會把未改的欄位原值一起送回
+        schedule_changed = (
+            (anchor_date is not None and anchor_date != rule.anchor_date)
+            or (interval_unit is not None and interval_unit != rule.interval_unit)
+            or (interval_count is not None and interval_count != rule.interval_count)
+        )
         if account_uid is not None:
             rule.account_uid = account_uid
         if category_uid is not None:
@@ -108,6 +115,9 @@ class RecurringRuleRepository:
             rule.anchor_date = anchor_date
         if liability_uid is not None:
             rule.liability_uid = liability_uid
+        # 先於恢復暫停處理：同一期的判斷要用實際產生過的到期日，不是恢復時推進的「前一天」
+        if schedule_changed:
+            _skip_due_dates_in_paid_period(rule)
         if is_active is not None:
             if is_active and not rule.is_active:
                 _skip_paused_due_dates(rule, today or to_api_tz(now_utc()).date())
@@ -170,6 +180,18 @@ class RecurringRuleRepository:
             )
         )
         return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
+
+
+def _skip_due_dates_in_paid_period(rule: RecurringRule) -> None:
+    """改了起算日 / 週期：新排程在 `last_generated_date` 所在同一期剩下的到期日視為本期已付，
+    `last_generated_date` 推進到其中最後一個，否則同一期會再產生一筆（綁負債的規則會多扣一次）。
+    只會往後推、不影響下一期；從未產生過（NULL）時不處理。
+    """
+    if rule.last_generated_date is None:
+        return
+    paid_through = last_due_date_in_period(rule, rule.last_generated_date)
+    if paid_through is not None:
+        rule.last_generated_date = paid_through
 
 
 def _skip_paused_due_dates(rule: RecurringRule, resumed_on: date) -> None:
