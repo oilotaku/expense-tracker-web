@@ -176,6 +176,20 @@ scripts/deploy-pull.sh            # pull → up -d → alembic upgrade head
 scripts/deploy-pull.sh sha-abc1234   # 回滾到指定版本
 ```
 
+部署與回滾的注意事項：
+
+- `deploy-pull.sh` 不會備份資料庫，含 migration 的版本部署前先自行 `pg_dump`。
+- **v1.2.0 起**週期性交易以 `recurring_rules.last_generated_date` 判斷哪些到期日已產生，並會補產生最近 31 天內漏掉的到期日。
+  首次部署 v1.2.0 請排在當天的週期排程（每日 01:00）執行完之後。
+- 回滾到 v1.2.0 之前的版本後又要前滾時：舊版不會更新 `last_generated_date`，新版會把回滾期間的到期日再補產生一次。
+  前滾**之前**（當天排程跑完後）先執行：
+
+  ```sql
+  UPDATE recurring_rules
+  SET last_generated_date = (now() AT TIME ZONE 'Asia/Taipei')::date
+  WHERE is_deleted = false AND (last_generated_date IS NULL OR last_generated_date < (now() AT TIME ZONE 'Asia/Taipei')::date);
+  ```
+
 要在本機 build（開發、或 GitHub 暫時不可用）：`docker compose up -d --build`，產生的映像同名，會蓋掉拉下來的 `latest`。
 
 ## 專案結構

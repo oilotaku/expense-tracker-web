@@ -8,8 +8,8 @@
 - **預估**：9 個 task、30 人時當量。檔案上可並行的是 001 / 002 / 003 / 007；實際派工因主機資源有限同時最多 2 個，
   且後端測試共用一個測試庫，001 與 002 不同時跑。
 - **跨 area 鏈**：002（後端 API）→ 004（前端串接）→ 006（e2e）。
-- **情境對照**：S120-01~06 → 001；S120-07 → 004、006；S120-08/09 → 002、004、006；S120-10 → 005、006；
-  S120-11/12 → 003、006；S120-13 → 008；S120-14/15 → 007。
+- **情境對照**：S120-01~06 → 001；S120-07 → 004、006；S120-08 → 002、004、006；S120-09 → 002、004（e2e 未涵蓋）；
+  S120-10 → 005、006；S120-11 → 003、006；S120-12 → 003；S120-13 → 008；S120-14/15 → 007。
 
 ## 任務清單
 
@@ -24,6 +24,16 @@
 | 007 | iOS 金額與離線邏輯抽成可測試的純邏輯並補測試 | done | ✓ | — | `ios/Package.swift`、`ios/.gitignore`、`ios/ExpenseTracker/Core/Logic/AmountParsing.swift`、`ios/ExpenseTracker/Core/Logic/RepaymentValidation.swift` … | worker-E（opus） |
 | 008 | iOS 已還清負債可改名稱與利率、金額顯示不經浮點數 | done | — | 007 | `ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/Budgets/BudgetsView.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | worker-H（opus） |
 | 009 | CHANGELOG 與版號對齊 | done | — | 001、002、003、004、005、006、007、008 | `CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json`、`backend/pyproject.toml` … | 主代理 |
+
+## 收口清單（task 已 done，下列手動驗收尚未完成，全部完成才算發版）
+
+- [ ] `/harness-scan` 指出的修正併入（scan-261201153126：AD-012、AD-013、AD-016、AD-017）
+- [ ] 推分支後 GitHub Actions：`ci.yml` 全綠（含新 job `ios-logic-test`）、`ios-build.yml` 編譯 App 成功（task-007、task-008；推送需使用者同意）
+- [ ] 以正式庫備份的副本演練 migration 與第一次排程，確認產生 0 筆非預期交易（propose 風險與相依；S120-05）
+- [ ] 部署（排在當天 01:00 排程之後，部署前備份）後對正式站執行 `frontend/e2e/transactions-load-more.spec.ts` 全綠（task-006）
+- [ ] 部署後隔天 01:00 排程：檢查產生筆數，確認沒有 `recurring_due_dates_skipped_beyond_backfill_window` warning
+- [ ] iOS 1.2.4 裝機手測：已還清負債金額欄不能編輯、改名稱儲存成功仍顯示已還清（task-008；S120-13）
+- [ ] `/harness-reflect` 13 個候選由使用者決議（reflect-report-261201152142）
 
 ## 盲點
 
