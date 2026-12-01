@@ -1,19 +1,19 @@
 """週期性交易產生：依 `RecurringRule.anchor_date` + `interval_unit` + `interval_count` 算出下一次
 執行日，到期時產生一筆 `Transaction`（design-spec §12.3）。
 
-- `month` 單位：月底夾日規則不變——設定日超過當月天數（如 31 號遇 2 月）時夾到當月最後一天
-  （propose 決議，見 task-007），「設定日」改由 `anchor_date` 的日部分提供，不再讀舊欄位
-  `day_of_month`。
-- `year` 單位：`anchor_date` 為 2/29 時，目標年非閏年比照同一條夾日規則夾到 2/28。
+- 到期日判斷（月底夾日、2/29 夾日、`interval_count`）在 `app.utils.recurring_schedule`；`month`
+  單位的「設定日」由 `anchor_date` 的日部分提供，不再讀舊欄位 `day_of_month`。
 - 冪等與補產生（v1.2.0）：`RecurringRule.last_generated_date` 記錄最近一次已產生的到期日。每次執行
   從「起算日」到今天逐日找出到期日，每個到期日產生一筆、交易日期用**到期日**，產生後把
   `last_generated_date` 推進到該到期日——同一規則同一到期日只會產生一筆，排程漏跑的日子下次補上。
   起算日取下列最晚者：`last_generated_date` 隔天（為 NULL 時改用規則建立日的**隔天**：不回頭產生
   建立前的日期，也不產生建立當天——「記一筆＋固定收支」會在建立規則的同時手動記一筆當天的交易，
   隔天排程若再補建立當天那期就會重複記帳）、`anchor_date`、今天往回 31 天；早於 31 天下限的
-  到期日不產生，每條規則只記一筆
-  warning，並把 `last_generated_date` 推進到下限前一天（之後不再重複警告）。舊欄位
-  `last_generated_year_month` 照舊寫入但不再用來過濾。
+  到期日不產生，每條規則只記一筆 warning，並把 `last_generated_date` 推進到下限前一天（之後不再
+  重複警告）。舊欄位 `last_generated_year_month` 照舊寫入但不再用來過濾。
+- 編輯規則改了起算日 / 週期時，新排程在 `last_generated_date` 所在同一期剩下的到期日視為本期已付
+  （由 `RecurringRuleRepository.update_fields` 推進進度，→ `last_due_date_in_period`），避免同一期
+  產生兩筆。
 - 「今天」「建立日」以 `Settings.API_TZ`（使用者日曆）認定，不是 UTC（→ CORE-041）；每個到期日的跨表
   寫入（transactions + recurring_rules + liabilities）包在同一個 transaction 邊界內（→ BE-038）。
 - `liability_uid` 有值的規則（負債定期還款）：交易金額改為 `min(rule.amount, liability.amount)`，
@@ -24,69 +24,24 @@
 """
 
 import logging
-from calendar import isleap, monthrange
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.liability import Liability
-from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
+from app.models.recurring_rule import RecurringRule
 from app.models.transaction import Transaction
 from app.repositories.liability_repository import LiabilityRepository
 from app.repositories.recurring_rule_repository import RecurringRuleRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.services.liability_service import is_repayable_account_currency
 from app.utils.datetime import API_TZ, now_utc, to_api_tz, to_utc
+from app.utils.recurring_schedule import clamp_day_of_month, due_dates_between, is_due
 
 logger = logging.getLogger(__name__)
 
 # 一次最多往回補產生的天數（propose-v1.2.0）；更早的到期日只記 log、不產生
 BACKFILL_WINDOW_DAYS = 31
-
-
-def clamp_day_of_month(year: int, month: int, day_of_month: int) -> int:
-    """設定日超過當月天數時夾到當月最後一天（propose 決議）；否則原樣回傳。"""
-    last_day_of_month = monthrange(year, month)[1]
-    return min(day_of_month, last_day_of_month)
-
-
-def _months_between(earlier: date, later: date) -> int:
-    return (later.year - earlier.year) * 12 + (later.month - earlier.month)
-
-
-def is_due(rule: RecurringRule, target: date) -> bool:
-    """`target` 是否為 `rule` 依 `anchor_date` + `interval_unit` + `interval_count` 算出的到期日。
-
-    （設計見 design-spec §12.3；三種單位分別對應每週 / 每月 / 每年循環）
-    """
-    anchor = rule.anchor_date
-    if target < anchor:
-        return False
-
-    if rule.interval_unit == RecurringIntervalUnit.WEEK:
-        days_since = (target - anchor).days
-        if days_since % 7 != 0:
-            return False
-        return (days_since // 7) % rule.interval_count == 0
-
-    if rule.interval_unit == RecurringIntervalUnit.MONTH:
-        months_since = _months_between(anchor, target)
-        if months_since % rule.interval_count != 0:
-            return False
-        due_day = clamp_day_of_month(target.year, target.month, anchor.day)
-        return target.day == due_day
-
-    if rule.interval_unit == RecurringIntervalUnit.YEAR:
-        years_since = target.year - anchor.year
-        if years_since % rule.interval_count != 0:
-            return False
-        due_day = anchor.day
-        # 2/29 錨定日遇目標年非閏年時，比照 month 單位的夾日規則夾到 2/28
-        if anchor.month == 2 and anchor.day == 29 and not isleap(target.year):
-            due_day = 28
-        return target.month == anchor.month and target.day == due_day
-
-    return False
 
 
 class RecurringService:
@@ -127,7 +82,7 @@ class RecurringService:
                 rule.last_generated_date = window_start - timedelta(days=1)
                 await self.db.flush()
                 start = window_start
-            for due_date in _due_dates_between(rule, start, today):
+            for due_date in due_dates_between(rule, start, today):
                 transaction = await self._generate_for_rule(rule, due_date)
                 if transaction is not None:
                     generated.append(transaction)
@@ -198,14 +153,8 @@ def _generation_start(rule: RecurringRule) -> date:
     return max(last_handled + timedelta(days=1), rule.anchor_date)
 
 
-def _due_dates_between(rule: RecurringRule, start: date, end: date) -> list[date]:
-    """`[start, end]`（含兩端）之間 `rule` 的所有到期日，由舊到新。"""
-    days = (end - start).days + 1
-    return [d for d in (start + timedelta(days=i) for i in range(days)) if is_due(rule, d)]
-
-
 def _warn_skipped_due_dates(rule: RecurringRule, start: date, end: date) -> None:
-    skipped = _due_dates_between(rule, start, end)
+    skipped = due_dates_between(rule, start, end)
     if skipped:
         logger.warning(
             "recurring_due_dates_skipped_beyond_backfill_window rule=%s count=%d first=%s last=%s",
