@@ -21,7 +21,11 @@ const useUpdateTransferMutation = vi.fn()
 const useDeleteTransferMutation = vi.fn()
 
 vi.mock('@/lib/api/transactionsApi', () => ({
-  useListTransactionsQuery: (...args: unknown[]) => useListTransactionsQuery(...args),
+  // 假資料未明列 currentData 時視為與 data 相同（查詢已完成）；要模擬「新參數尚未回來」就明列 currentData: undefined。
+  useListTransactionsQuery: (...args: unknown[]) => {
+    const result = useListTransactionsQuery(...args)
+    return result && !('currentData' in result) ? { ...result, currentData: result.data } : result
+  },
   useListCategoryOptionsQuery: () => useListCategoryOptionsQuery(),
   useListAccountOptionsQuery: () => useListAccountOptionsQuery(),
   useUpdateTransferMutation: () => useUpdateTransferMutation(),
@@ -304,6 +308,21 @@ describe('TransactionList', () => {
       expect(lastArgs).toMatchObject({ account_uid: 'a2', offset: 0, limit: 50 })
       expect(tableRows()).toHaveLength(5)
       expect(within(screen.getByRole('table')).queryByText('項目1')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
+    })
+
+    it('AD-016 篩選條件改變、新查詢尚未回來：不顯示上一個條件的列，改顯示載入狀態', () => {
+      useListTransactionsQuery.mockReset().mockReturnValue({
+        data: { items: [SAMPLE_TRANSACTION], total: 120 },
+        currentData: undefined,
+        isLoading: false,
+        isFetching: true,
+        error: undefined,
+      })
+      render(<TransactionList />)
+
+      expect(screen.getByText('載入中…')).toBeInTheDocument()
+      expect(screen.queryByText('午餐')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: '載入更多' })).not.toBeInTheDocument()
     })
 
