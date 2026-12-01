@@ -5,6 +5,7 @@ import { CurvedCard } from '@/components/common/CurvedCard'
 import { ColorSwatchPicker } from '@/components/common/ColorSwatchPicker'
 import { EntityIcon } from '@/components/common/EntityIcon'
 import { IconPicker } from '@/components/common/IconPicker'
+import { formatMoney } from '@/utils/format'
 import type { AccountResponse } from '@/lib/api/accountsApi'
 
 export interface AccountCardProps {
@@ -82,7 +83,7 @@ export function AccountCard({
           <div className="flex min-w-0 flex-col">
             <span className="break-words text-base font-medium text-text-primary">{account.name}</span>
             <span className="break-all text-sm text-text-secondary tabular-nums">
-              {account.balance} {account.currency}
+              {formatMoney(account.balance, account.currency)} {account.currency}
             </span>
           </div>
         </div>

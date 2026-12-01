@@ -27,7 +27,7 @@ import {
   type TransactionResponse,
   type TransactionType,
 } from '@/lib/api/transactionsApi'
-import { transactionAmountSign } from '@/utils/format'
+import { formatMoney, transactionAmountSign } from '@/utils/format'
 import { formatDate } from '@/utils/datetime'
 
 // 顯示時區固定 Asia/Taipei、全年 +08:00 無 DST（→ CORE-041）；期間篩選的 <input type="date">
@@ -331,8 +331,8 @@ function TransactionTableRow({
         </div>
       </td>
       <td className="p-2 text-text-primary">{transaction.description}</td>
-      <td className={`p-2 font-semibold ${amountColor}`}>
-        {transaction.amount} {currency}
+      <td className={`p-2 font-semibold tabular-nums ${amountColor}`}>
+        {formatMoney(transaction.amount, currency)} {currency}
       </td>
       <td className="p-2 text-text-primary">{TRANSACTION_TYPE_LABEL[transaction.transaction_type]}</td>
       <td className="p-2 text-text-primary">{accountName}</td>
@@ -378,7 +378,7 @@ function TransactionCard({
         : 'text-text-primary'
 
   const typeLabel = TRANSACTION_TYPE_LABEL[transaction.transaction_type]
-  const signedAmount = `${transactionAmountSign(transaction.transaction_type)}${transaction.amount}`
+  const signedAmount = `${transactionAmountSign(transaction.transaction_type)}${formatMoney(transaction.amount, currency)}`
   const description = transaction.description || '（無明細）'
 
   // 編輯與刪除是兩顆並列的獨立按鈕（卡片本身不再是 role=button，避免按鈕裡包按鈕讓讀屏無法單獨操作刪除）。

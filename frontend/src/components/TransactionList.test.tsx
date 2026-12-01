@@ -309,8 +309,8 @@ describe('TransactionList', () => {
 
       const editButton = list.getByRole('button', { name: /^(?!刪除).*午餐/ })
       expect(editButton).toHaveAccessibleName(expect.stringContaining('支出'))
-      expect(editButton).toHaveAccessibleName(expect.stringContaining('120.50'))
-      expect(list.getByText('-120.50')).toBeInTheDocument()
+      expect(editButton).toHaveAccessibleName(expect.stringContaining('121'))
+      expect(list.getByText('-121')).toBeInTheDocument()
     })
 
     it('S-A11Y-01 收入顯示 + 號、轉帳不加號，讀屏名稱帶收支類型', () => {
@@ -328,11 +328,31 @@ describe('TransactionList', () => {
       const { container } = render(<TransactionList />)
       const list = within(mobileList(container))
 
-      expect(list.getByText('+30000.00')).toBeInTheDocument()
-      expect(list.getByRole('button', { name: /^(?!刪除).*薪水/ })).toHaveAccessibleName(expect.stringContaining('收入 +30000.00'))
-      expect(list.getByText('500.00')).toBeInTheDocument()
-      expect(list.queryByText(/^[+-]500\.00$/)).not.toBeInTheDocument()
-      expect(list.getByRole('button', { name: /^(?!刪除).*轉帳到銀行/ })).toHaveAccessibleName(expect.stringContaining('轉帳 500.00'))
+      expect(list.getByText('+30,000')).toBeInTheDocument()
+      expect(list.getByRole('button', { name: /^(?!刪除).*薪水/ })).toHaveAccessibleName(expect.stringContaining('收入 +30,000'))
+      expect(list.getByText('500')).toBeInTheDocument()
+      expect(list.queryByText(/^[+-]500$/)).not.toBeInTheDocument()
+      expect(list.getByRole('button', { name: /^(?!刪除).*轉帳到銀行/ })).toHaveAccessibleName(expect.stringContaining('轉帳 500'))
+    })
+
+    it('S120-11 手機卡千分位：畫面與讀屏名稱都用同一個格式化入口（含外幣 2 位小數）', () => {
+      useListTransactionsQuery.mockReturnValue({
+        data: {
+          items: [
+            { ...SAMPLE_TRANSACTION, transaction_uid: 't-big', description: '買車', amount: '1234567.00' },
+          ],
+          total: 1,
+        },
+        isLoading: false,
+        error: undefined,
+      })
+      const { container } = render(<TransactionList />)
+      const list = within(mobileList(container))
+
+      expect(list.getByText('-1,234,567')).toBeInTheDocument()
+      expect(list.getByRole('button', { name: /^(?!刪除).*買車/ })).toHaveAccessibleName(
+        expect.stringContaining('支出 -1,234,567'),
+      )
     })
 
     it('S-A11Y-02 卡片內沒有巢狀互動元件：編輯與刪除是兩顆獨立按鈕，刪除鈕名稱指出是哪一筆', () => {
@@ -369,7 +389,7 @@ describe('TransactionList', () => {
       expect(table.getByText('—')).toBeInTheDocument()
       expect(table.getByText('現金 → 銀行')).toBeInTheDocument()
 
-      const amountCell = table.getByText('500.00 TWD')
+      const amountCell = table.getByText('500 TWD')
       expect(amountCell).toHaveClass('text-text-primary')
       expect(amountCell).not.toHaveClass('text-income-700')
       expect(amountCell).not.toHaveClass('text-expense-700')
