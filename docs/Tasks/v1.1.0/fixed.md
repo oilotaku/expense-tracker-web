@@ -353,3 +353,70 @@
 - **修正**: 1. 圓餅圖外層 `@container`，`@md`（內寬 ≥ 448px）時改左右排：圓餅固定 256px 寬、圖例直式清單（`CategoryLegend layout="side"`，金額與占比靠右、最寬 320px、`@md:text-base`），兩者置中；2. 圓餅半徑放大（inner 58%、outer 90%）；3. `ChartTypeSwitcher` 外層與圖表容器 `flex-1`、圖表上下置中。長條圖不變。以攔截 API 的假資料截圖比對 390 / 768 / 1280 / 1920：1280 卡片底部空白 74px → 24px（= 內距），無水平溢出。新增 e2e S-CHART-04（桌機圖例在圓餅右側、底部只剩內距）、S-CHART-05（手機上下排），全程假資料、不寫 DB；改前對正式站 S-CHART-04 兩案紅、改後對預覽映像 3 案綠。
 - **rule**: FE-064
 - **後續**: 已解除。768 平板卡片內寬 432px 仍是上下排（未達 448px）。
+
+## §34 — 負債還款不能還剛好，全額還清只能用刪除、刪除又不留交易（使用者回報；2026-12-01 補登）
+
+- **time**: 2026-11-21T23:27:06+08:00
+- **commit**: `9e1c83b`（併入 main `2c84040`）
+- **files**: `backend/app/services/liability_service.py`、`backend/app/repositories/liability_repository.py`、`backend/app/schemas/liability.py`、`backend/app/api/v1/recurring_rules.py`、`frontend/src/app/assets/page.tsx`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`backend/tests/api/test_liabilities.py`
+- **問題**: 還款金額必須嚴格小於剩餘金額，要還清只能刪除負債，但刪除不會留下還款交易，帳戶餘額也不會扣。
+- **根因**: 還款功能設計時把「負債金額必須大於 0」（建立時的驗證）直接套用到還款後的狀態，沒有定義「還清」這個狀態該長什麼樣子。
+- **修正**: 還款金額可等於剩餘金額；還清後負債保留、金額歸 0、顯示「已還清」、綁定的定期還款規則軟刪、再還款回 422；還款分類與支付方式改選填。情境 S-REPAY-01~07。
+- **rule**: NONE
+- **後續**: 修正當時沒有同步寫本條，2026-12-01 審查時補登（→ CORE-071）。已還清負債在 iOS 改不了名稱，見 `v1.2.0` propose。
+
+## §35 — iOS 帳戶管理只能左滑刪除，使用者找不到刪除入口；首頁帳戶總覽超過 4 個看不到（使用者回報；2026-12-01 補登）
+
+- **time**: 2026-11-11T10:42:09+08:00
+- **commit**: `ebd78a4`（分支 `ios-accounts-expand`，已含在 `ios-liability-payoff`，尚未併 main）
+- **files**: `ios/ExpenseTracker/Features/More/MoreView.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift`
+- **問題**: 使用者找不到刪除帳戶的方法；首頁帳戶總覽只列前 4 個帳戶。
+- **根因**: 刪除只做了左滑手勢這一個沒有任何視覺提示的入口；總覽列表寫死顯示數量，沒有展開方式。
+- **修正**: 編輯畫面加「刪除帳戶」按鈕、長按選單與底部提示；總覽超過 4 個時顯示「顯示全部 N 個帳戶 / 收合」。
+- **rule**: NONE
+- **後續**: iOS 不在 harness 技術棧內，沒有對應規則；`MoreView` 內兩份重複的刪除邏輯待整理。
+
+## §36 — 預算摘要不分幣別直接加總，外幣支出被當成新台幣，與總覽的預算結餘對不起來（既存自 v1.1.0）
+
+- **time**: 2026-12-01T14:40:00+08:00
+- **commit**: `2eee63f`
+- **files**: `backend/app/services/twd_converter.py`（新增）、`backend/app/repositories/budget_repository.py`、`backend/app/services/budget_service.py`、`backend/app/api/v1/budgets.py`、`backend/app/services/dashboard_service.py`、`backend/tests/api/test_budgets.py`
+- **問題**: 外幣帳戶的支出在預算頁以原幣數字計入已花金額（10 USD 算成 10 元），總覽的預算結餘卻是換算後的數字，同一個預算兩頁不同。
+- **根因**: 外幣帳戶功能上線時，換算只寫在 `dashboard_service` 的私有方法裡；預算摘要走另一條獨立的加總路徑，當時沒有盤點到。同一個指標有兩條計算路徑，換算沒有單一來源。
+- **修正**: 換算抽成共用的 `TwdConverter`；預算摘要先依帳戶幣別分組加總，再逐幣別換成新台幣後才與上限比較；匯率取不到時沿用總覽的 424。紅燈 4 failed（`'210.00' == '515.00'` 等）→ 綠燈 37 passed。
+- **rule**: NONE
+- **後續**: reflect 候選——新增幣別 / 單位這類橫切屬性時，必須盤點所有加總該欄位的查詢。另：總覽用 `transaction_date <= date_to`、預算摘要用 `< date_to`，邊界那一筆仍可能不一致，未處理。
+
+## §37 — 外幣帳戶可以還負債，帳戶扣 N 外幣、負債扣 N 新台幣（既存自 v1.1.0）
+
+- **time**: 2026-12-01T14:55:00+08:00
+- **commit**: `6020d8e`、`a998977`
+- **files**: `backend/app/services/liability_service.py`、`backend/app/api/v1/recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py`、`backend/tests/api/test_liabilities.py`、`backend/tests/api/test_recurring_rules.py`、`backend/tests/services/test_recurring_service.py`
+- **問題**: 負債沒有幣別欄、一律視為新台幣；從外幣帳戶手動還款或設定定期還款時，兩邊以同一個數字互抵，淨資產因此算錯。
+- **根因**: 外幣帳戶上線時沒有盤點所有「帳戶金額直接抵另一個金額」的入口（手動還款、定期還款規則、排程產生），負債這一側沒有幣別可以比對。
+- **修正**: 1. 手動還款、建立綁負債的規則，帳戶不是新台幣一律 422；2. 修改規則只在變更帳戶或負債配對時檢查，既有的錯配規則仍可暫停或刪除（`a998977`，原先連暫停都被擋）；3. 排程遇到既有錯配規則跳過不產生並記 warning。紅燈 4 failed（`200 == 422` 等）→ 綠燈 67 passed。
+- **rule**: DB-039
+- **後續**: 使用者決定先擋不加欄位；需要外幣負債時另開版本加幣別欄。與 §36 同類根因，同列 reflect 候選。
+
+## §38 — 交易清單與單筆查詢沒有回傳轉帳的對方帳戶，畫面顯示「未知帳戶 → X」（既存自 v1.1.0）
+
+- **time**: 2026-12-01T15:05:00+08:00
+- **commit**: `0c729fc`
+- **files**: `backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py`
+- **問題**: 交易清單的轉帳列顯示「未知帳戶」，編輯轉帳時有一邊帳戶預填空白，iOS 清單顯示「?」。
+- **根因**: `transfer_counterpart_account_uid` 只在建立 / 更新轉帳時填（當下兩列都在手上），讀取路徑沒有對應查詢，`_to_response` 的預設值是 None 所以漏掉不會報錯；後端測試只驗了建立時的回應，前端測試的假資料自己帶了這個欄位，兩邊都沒抓到（→ FE-066 契約漂移）。
+- **修正**: 清單用本頁所有轉帳的 `transfer_group_uid` 一次批次查出對方列（不逐筆查，見 §11），單筆查詢共用同一個方法；一般收支列維持 null。紅燈 2 failed → 綠燈 30 passed。
+- **rule**: FE-066
+- **後續**: 前端假資料改由契約型別產生，列入 `v1.2.0`。
+
+## §39 — `tasks-v1.1.0.md` 頂部同時寫「待批准（0/26）」與「全部完成」；原始範圍完成後的追加功能都沒有先改 propose
+
+- **time**: 2026-12-01T15:20:00+08:00
+- **commit**: pending
+- **files**: `docs/Tasks/v1.1.0/tasks-v1.1.0.md`、`docs/Tasks/v1.1.0/propose-v1.1.0.md`
+- **問題**: 進度檔第一行的狀態從拆解當天就沒更新過，與下方狀態行矛盾；`propose-v1.1.0.md` 一直是 Draft，Out of Scope 寫著「原生 App」「不寫任何程式碼」，之後卻做了 iOS App、自訂圖示上傳等十多項功能，沒有任何版本資料夾。
+- **根因**: 使用者以對話逐次提需求，agent 每次都當成小改直接做，沒有判斷「這已經超出當版 In Scope」而停下來要求先改 propose；版本收口（狀態行、reflect）沒有任何機械檢查會提醒。
+- **修正**: 使用者 2026-12-01 裁決 v1.1.0 視為已完成；狀態行對齊，`propose-v1.1.0.md` 加「變更紀錄」追認追加項目；新範圍改開 `v1.2.0`。
+- **rule**: CORE-059
+- **後續**: reflect 候選——收到新需求時先比對當版 In Scope，不在範圍內就開新版本或補變更紀錄。`docs/Tasks/reflect/` 至今是空的，v1.2.0 收口時跑 `/harness-reflect`。§20 保留給未併入的 `fix/react-doctor`。
+
