@@ -1,7 +1,7 @@
 ---
 id: task-006
 title: 交易清單載入更多與篩選、金額格式 e2e
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-004, task-005]
 affected_files:

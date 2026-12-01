@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 交易清單載入更多與後端篩選串接（前端）
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-002, task-003]
 affected_files:
@@ -17,9 +17,9 @@ rules: [rules/10-frontend/02-api-and-state.md, rules/10-frontend/05-components.m
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/components/TransactionList.test.tsx` 全綠，測試名稱含情境編號：S120-07（120 筆 → 先 50 筆與「載入更多」；按兩次後 120 筆、按鈕消失）、S120-08（選帳戶後送出的請求帶 `account_uid`，且從第一頁載入）、S120-09（選「收入」後請求帶 `transaction_type=income`）
-- [ ] `grep -n "limit: 100" frontend/src/components/TransactionList.tsx` 無結果
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `npm run test -- --run src/components/TransactionList.test.tsx` 全綠，測試名稱含情境編號：S120-07（120 筆 → 先 50 筆與「載入更多」；按兩次後 120 筆、按鈕消失）、S120-08（選帳戶後送出的請求帶 `account_uid`，且從第一頁載入）、S120-09（選「收入」後請求帶 `transaction_type=income`）
+- [x] `grep -n "limit: 100" frontend/src/components/TransactionList.tsx` 無結果
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
 
 ## 必讀檔（Just-in-time）
 
