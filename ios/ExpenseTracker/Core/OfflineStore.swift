@@ -66,14 +66,8 @@ struct PendingWrite: Codable, Hashable, Identifiable {
         case transfer(TransferWrite)
     }
 
-    enum Status: String, Codable {
-        /// sent automatically once the server is reachable
-        case waiting
-        /// the last attempt timed out mid-flight: it may already be on the server, so the user decides
-        case uncertain
-        /// the server rejected it (e.g. the account was deleted meanwhile)
-        case failed
-    }
+    /// waiting / uncertain / failed, shared with the upload rules (same stored strings).
+    typealias Status = OfflineQueuePolicy.Status
 
     let id: UUID
     let ownerUID: UUID

@@ -86,6 +86,19 @@ jobs:
       - run: uv run mypy app
       - run: uv run alembic upgrade head
       - run: uv run pytest
+  # iOS 只依賴 Foundation 的邏輯（ios/ExpenseTracker/Core/Logic）在 Linux 容器跑 swift test；
+  # App 整體能否編譯仍由手動觸發的 ios-build.yml（macOS runner）驗證。不擋 publish-images。
+  ios-logic-test:
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.1-noble
+    defaults:
+      run:
+        working-directory: ./ios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: swift test
+
   dependency-audit:
     # CICD-028：硬 gate，**禁** continue-on-error。audit 指令本身不決定成敗（`|| true` 只是讓
     # 報告產出來），由 scripts/audit-gate.mjs 比對 security/audit-exceptions.json 決定：

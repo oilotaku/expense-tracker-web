@@ -200,25 +200,34 @@ final class AppState {
 
     private func uploadPending() async {
         guard phase == .loggedIn, let uid = user?.user_uid else { return }
-        var sent = 0
-        for item in pending where item.ownerUID == uid && item.status == .waiting {
-            do {
-                switch item.payload {
-                case let .transaction(b): try await api.postVoid("/transactions", b)
-                case let .transfer(b): try await api.postVoid("/transactions/transfer", b)
+        var lastError = ""
+        let steps = await OfflineQueuePolicy.uploadPass(
+            pending.filter { $0.ownerUID == uid }.map { (item: $0, status: $0.status) },
+            send: { item in
+                do {
+                    switch item.payload {
+                    case let .transaction(b): try await api.postVoid("/transactions", b)
+                    case let .transfer(b): try await api.postVoid("/transactions/transfer", b)
+                    }
+                    return .success
+                } catch let e as APIError {
+                    lastError = e.message
+                    return .apiError(status: e.status, notSent: e.notSent)
+                } catch {
+                    lastError = error.localizedDescription
+                    return .otherError
                 }
-                discardPending(item.id)
-                sent += 1
-            } catch let e as APIError {
-                if e.notSent || e.status == 401 || e.status == 429 || [500, 502, 503].contains(e.status) { break }
+            },
+            onStep: { step in
+                switch step.action {
+                case .remove: discardPending(step.item.id)
+                case .keepWaiting: break
                 // timed out or dropped mid-flight (-1, gateway 504): may have been saved
-                let uncertain = e.status == -1 || e.status == 504
-                mark(item.id, uncertain ? .uncertain : .failed, e.message)
-                if uncertain { break }
-            } catch {
-                mark(item.id, .failed, error.localizedDescription)
-            }
-        }
+                case .markUncertain: mark(step.item.id, .uncertain, lastError)
+                case .markFailed: mark(step.item.id, .failed, lastError)
+                }
+            })
+        let sent = steps.filter { $0.action == .remove }.count
         if sent > 0 {
             didChange()
             showSyncNote("已上傳 \(sent) 筆離線記帳")

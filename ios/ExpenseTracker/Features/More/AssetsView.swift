@@ -382,7 +382,7 @@ private struct RepayFormView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        guard let a = MoneyFormat.parseAmount(amount), a > 0, a <= liability.amount.value else {
+        guard let a = RepaymentValidation.validAmount(amount, remaining: liability.amount.value) else {
             error = "還款金額須大於 0 且不能超過剩餘金額"
             return
         }

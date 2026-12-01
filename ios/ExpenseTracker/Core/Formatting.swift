@@ -113,17 +113,12 @@ enum MoneyFormat {
     }
 
     static func parse(_ s: String) -> Decimal? {
-        let cleaned = s.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
-        guard !cleaned.isEmpty else { return nil }
-        return Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX"))
+        AmountParsing.parse(s)
     }
 
     /// Money fields: the API accepts at most 2 decimal places.
     static func parseAmount(_ s: String) -> Decimal? {
-        guard var v = parse(s) else { return nil }
-        var out = Decimal()
-        NSDecimalRound(&out, &v, 2, .plain)
-        return out
+        AmountParsing.parseAmount(s)
     }
 
     static func plain(_ v: Decimal) -> String {
