@@ -1,6 +1,6 @@
 # Tasks v1.2.0 — expense-tracker-web
 
-> 狀態：進行中（已完成 0/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 1/9）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 - **來源**：`propose-v1.2.0.md`（Approved，使用者 2026-12-01 確認；同日同意拆任務並開工）
 - **更新**：2026-12-01
@@ -15,8 +15,8 @@
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 週期規則依日期冪等並補產生（後端） | in_progress | ✓ | — | `backend/app/models/recurring_rule.py`、`backend/alembic/versions/{rev}_add_last_generated_date_to_recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py` … | worker-A（opus） |
-| 002 | 交易清單帳戶與類型篩選（後端） | pending | ✓ | — | `backend/app/schemas/transaction.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py` | — |
+| 001 | 週期規則依日期冪等並補產生（後端） | done | ✓ | — | `backend/app/models/recurring_rule.py`、`backend/alembic/versions/{rev}_add_last_generated_date_to_recurring_rules.py`、`backend/app/repositories/recurring_rule_repository.py`、`backend/app/services/recurring_service.py` … | worker-A（opus） |
+| 002 | 交易清單帳戶與類型篩選（後端） | in_progress | ✓ | — | `backend/app/schemas/transaction.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/tests/api/test_transactions.py` | worker-C（sonnet） |
 | 003 | 金額顯示統一 formatMoney 與專案規則 PROJ-001（前端） | in_progress | ✓ | — | `frontend/src/utils/format.ts`、`frontend/src/utils/format.test.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx` … | worker-B（sonnet） |
 | 004 | 交易清單載入更多與後端篩選串接（前端） | pending | — | 002、003 | `frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/lib/api/transactionsApi.ts` | — |
 | 005 | 總覽最近交易的轉帳列分出轉入與轉出（前端） | pending | — | 003 | `frontend/src/app/dashboard/page.tsx`、`frontend/src/app/dashboard/page.test.tsx` | — |

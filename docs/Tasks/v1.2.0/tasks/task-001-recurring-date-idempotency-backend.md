@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 週期規則依日期冪等並補產生（後端）
-status: in_progress
+status: done
 parallel: true
 depends_on: []
 affected_files:
@@ -28,11 +28,11 @@ migration：新增欄位並把**所有未刪除規則**的 `last_generated_date`
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/services/test_recurring_service.py tests/api/test_internal.py` 全綠，測試名稱含情境編號：S120-01（每週規則同月第二次到期也產生）、S120-02（漏跑三天後補一筆、交易日期是到期日）、S120-03（同日重跑不重複）、S120-04（停 40 天只補 31 天內、更早的有 warning log）、S120-05（`last_generated_date` 已是今天且今天不是到期日 → 0 筆）、S120-06（剩餘 500、每期 300、漏兩期 → 300 與 200、負債 0、規則軟刪）
-- [ ] 另含三個邊界測試：年單位規則到期產生；新規則 `anchor_date` 在三個月前、今天不是到期日 → 0 筆；暫停 10 天後恢復 → 暫停期間的到期日不補
-- [ ] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` round-trip 成功
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
-- [ ] `grep -n "last_generated_year_month" backend/app/models/recurring_rule.py` 仍有結果（舊欄位保留）
+- [x] `uv run pytest tests/services/test_recurring_service.py tests/api/test_internal.py` 全綠，測試名稱含情境編號：S120-01（每週規則同月第二次到期也產生）、S120-02（漏跑三天後補一筆、交易日期是到期日）、S120-03（同日重跑不重複）、S120-04（停 40 天只補 31 天內、更早的有 warning log）、S120-05（`last_generated_date` 已是今天且今天不是到期日 → 0 筆）、S120-06（剩餘 500、每期 300、漏兩期 → 300 與 200、負債 0、規則軟刪）
+- [x] 另含三個邊界測試：年單位規則到期產生；新規則 `anchor_date` 在三個月前、今天不是到期日 → 0 筆；暫停 10 天後恢復 → 暫停期間的到期日不補
+- [x] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` round-trip 成功
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `grep -n "last_generated_year_month" backend/app/models/recurring_rule.py` 仍有結果（舊欄位保留）
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 

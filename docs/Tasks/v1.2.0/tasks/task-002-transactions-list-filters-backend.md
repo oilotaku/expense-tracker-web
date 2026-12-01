@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 交易清單帳戶與類型篩選（後端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: []
 affected_files:
