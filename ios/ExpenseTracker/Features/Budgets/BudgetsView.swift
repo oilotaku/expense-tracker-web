@@ -74,9 +74,10 @@ private struct BudgetRow: View {
 
     var body: some View {
         let cat = state.category(budget.category_uid)
-        let limit = budget.limit_amount.double
-        let spent = summary?.spent_amount.double ?? 0
-        let pct = limit > 0 ? spent / limit * 100 : 0
+        let limit = budget.limit_amount.value
+        let spent = summary?.spent_amount.value ?? 0
+        // ProgressView and the whole-percent label take a Double; the amounts themselves stay Decimal.
+        let pct = limit > 0 ? NSDecimalNumber(decimal: spent / limit * 100).doubleValue : 0
         let over = summary?.is_over_budget ?? false
         let color: Color = over ? Theme.danger : (pct >= 80 ? Theme.warning : Theme.primary)
 
@@ -86,7 +87,7 @@ private struct BudgetRow: View {
                 Text(cat?.name ?? "未分類").font(.headline).lineLimit(1)
                 Text(budget.period_type.label).font(.caption).foregroundStyle(Theme.textMuted)
                 Spacer(minLength: 8)
-                Text("\(MoneyFormat.currency(Decimal(spent))) / \(MoneyFormat.currency(budget.limit_amount.value))")
+                Text("\(MoneyFormat.currency(spent)) / \(MoneyFormat.currency(budget.limit_amount.value))")
                     .font(.caption.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
             }
