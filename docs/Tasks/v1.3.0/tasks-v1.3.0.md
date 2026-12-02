@@ -1,6 +1,6 @@
 # Tasks v1.3.0
 
-> 狀態：進行中（已完成 5/12）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 6/12）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -8,8 +8,8 @@
 | 002 | /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端） | done | ✓ | 001 | `backend/app/api/v1/asset_trades.py`、`backend/app/api/v1/__init__.py`、`backend/app/schemas/asset_trade.py`、`backend/tests/api/test_asset_trades.py` … | worker-B（sonnet） |
 | 003 | 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端） | done | ✓ | 001 | `backend/app/services/dashboard_service.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/schemas/transaction.py`、`backend/app/api/v1/transactions.py` … | worker-C（sonnet） |
 | 004 | 舊股票收支轉成買賣的轉換工具（後端） | done | ✓ | 001 | `backend/app/scripts/__init__.py`、`backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/__init__.py`、`backend/tests/scripts/test_convert_legacy_trades.py` | worker-D（sonnet） |
-| 005 | 資產頁買入與賣出表單（前端） | in_progress | ✓ | 002 | `frontend/src/lib/api/assetTradesApi.ts`、`frontend/src/lib/api/assetTradesApi.test.ts`、`frontend/src/components/assets/TradeFormDialog.tsx`、`frontend/src/components/assets/TradeFormDialog.test.tsx` … | worker-E（sonnet） |
-| 006 | 已實現損益區、成交紀錄刪除與刪除持股（前端） | pending | — | 005 | `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/RealizedGainsSection.test.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/components/assets/TradeHistoryList.test.tsx` … | — |
+| 005 | 資產頁買入與賣出表單（前端） | done | ✓ | 002 | `frontend/src/lib/api/assetTradesApi.ts`、`frontend/src/lib/api/assetTradesApi.test.ts`、`frontend/src/components/assets/TradeFormDialog.tsx`、`frontend/src/components/assets/TradeFormDialog.test.tsx` … | worker-E（sonnet） |
+| 006 | 已實現損益區、成交紀錄刪除與刪除持股（前端） | in_progress | — | 005 | `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/RealizedGainsSection.test.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/components/assets/TradeHistoryList.test.tsx` … | worker-F（sonnet） |
 | 007 | 交易清單、總覽最近交易與篩選顯示買賣列（前端） | pending | ✓ | 003 | `frontend/src/lib/api/transactionsApi.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/app/transactions/page.tsx` … | — |
 | 008 | 買賣流程 e2e（route mock，不碰 DB） | pending | — | 006、007 | `frontend/e2e/asset-trades.spec.ts` | — |
 | 009 | iOS 交易類型容錯解碼與交易清單顯示買賣列 | pending | ✓ | 003 | `ios/ExpenseTracker/Core/Logic/TransactionKind.swift`、`ios/Tests/LogicTests/TransactionKindTests.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Core/OfflineStore.swift` … | — |
@@ -21,7 +21,7 @@
 - [x] task-002
 - [x] task-003
 - [x] task-004
-- [ ] task-005
+- [x] task-005
 - [ ] task-006
 - [ ] task-007
 - [ ] task-008

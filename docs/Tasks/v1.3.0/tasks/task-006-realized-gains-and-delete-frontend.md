@@ -1,7 +1,7 @@
 ---
 id: task-006
 title: 已實現損益區、成交紀錄刪除與刪除持股（前端）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-005]
 affected_files:
