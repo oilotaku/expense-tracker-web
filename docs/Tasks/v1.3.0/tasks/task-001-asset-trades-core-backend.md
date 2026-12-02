@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心）
-status: pending
+status: done
 parallel: false
 depends_on: []
 affected_files:
@@ -38,12 +38,12 @@ rules: [rules/20-backend/03-async-and-tx.md, rules/20-backend/05-exceptions-and-
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/services/test_asset_trade_service.py` 全綠，測試名稱含情境編號：S130-01（餘額 200,000 買 2330 100 股實付 102,145 → 餘額 97,855、新持股本金 102,145）、S130-02（0050 495 股本金 52,381 加買 5 股 1,000 → 仍一筆、500 股、53,381）、S130-03（日幣帳戶買入 → 錯誤、餘額與持股不變）、S130-04（14 股本金 36,000 賣 7 股實收 15,000 → 成本 18,000、損益 −3,000、剩 7 股本金 18,000、帳戶 +15,000）、S130-05（100 股本金 21,000 全賣實收 17,000 → 損益 −4,000、持股軟刪）、S130-06（3 股本金 1,000 分三次各賣 1 股 → 成本 333.33／333.33／333.34）、S130-07（7 股賣 8 股 → 錯誤、不變）、S130-08（2 張本金 200,000 賣 500 股 → 成本 50,000、剩 1,500 股）、S130-15（刪最近一筆賣出 → 帳戶、持股、成交紀錄還原）、S130-16（先買後賣，刪買入 → 409）、S130-17（全賣移除後刪該筆賣出 → 持股 100 股本金 21,000 恢復）、S130-20（兩個獨立 session 同時各賣 6 股、持有 10 股 → 一筆成功一筆錯誤、剩 4 股）
-- [ ] 另含邊界測試：成交日期為明天 → 422；持股本金 NULL 時賣出 → 成本與損益為 NULL；手動把數量改小後刪除先前的買入 → 409 且資料不變
-- [ ] `uv run pytest tests/api/test_financial_assets_merge.py tests/utils/test_unit_conversion.py` 全綠（抽出合併邏輯後行為不變）
-- [ ] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` round-trip 成功
-- [ ] `grep -rn "def _merged_quantity\|def _to_base_quantity" backend/app/api/v1/financial_assets.py` 無結果
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/services/test_asset_trade_service.py` 全綠，測試名稱含情境編號：S130-01（餘額 200,000 買 2330 100 股實付 102,145 → 餘額 97,855、新持股本金 102,145）、S130-02（0050 495 股本金 52,381 加買 5 股 1,000 → 仍一筆、500 股、53,381）、S130-03（日幣帳戶買入 → 錯誤、餘額與持股不變）、S130-04（14 股本金 36,000 賣 7 股實收 15,000 → 成本 18,000、損益 −3,000、剩 7 股本金 18,000、帳戶 +15,000）、S130-05（100 股本金 21,000 全賣實收 17,000 → 損益 −4,000、持股軟刪）、S130-06（3 股本金 1,000 分三次各賣 1 股 → 成本 333.33／333.33／333.34）、S130-07（7 股賣 8 股 → 錯誤、不變）、S130-08（2 張本金 200,000 賣 500 股 → 成本 50,000、剩 1,500 股）、S130-15（刪最近一筆賣出 → 帳戶、持股、成交紀錄還原）、S130-16（先買後賣，刪買入 → 409）、S130-17（全賣移除後刪該筆賣出 → 持股 100 股本金 21,000 恢復）、S130-20（兩個獨立 session 同時各賣 6 股、持有 10 股 → 一筆成功一筆錯誤、剩 4 股）
+- [x] 另含邊界測試：成交日期為明天 → 422；持股本金 NULL 時賣出 → 成本與損益為 NULL；手動把數量改小後刪除先前的買入 → 409 且資料不變
+- [x] `uv run pytest tests/api/test_financial_assets_merge.py tests/utils/test_unit_conversion.py` 全綠（抽出合併邏輯後行為不變）
+- [x] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` round-trip 成功
+- [x] `grep -rn "def _merged_quantity\|def _to_base_quantity" backend/app/api/v1/financial_assets.py` 無結果
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 
