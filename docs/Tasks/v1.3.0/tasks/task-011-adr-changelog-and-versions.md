@@ -1,7 +1,7 @@
 ---
 id: task-011
 title: ADR-0009、CHANGELOG 與版號
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-001, task-002, task-003, task-004, task-005, task-006, task-007, task-008, task-009, task-010, task-012]
 affected_files:
@@ -23,11 +23,11 @@ rules: [rules/00-core/11-rule-evolution.md, rules/00-core/01-versions.md]
 
 ## Acceptance
 
-- [ ] `[ -f docs/Arch/adr/0009-asset-trades.md ]` 且 `grep -c "trade" docs/Arch/adr/0009-asset-trades.md` ≥ 1
-- [ ] `grep -n '"version": "1.3.0"' frontend/package.json` 與 `grep -n '^version = "1.3.0"' backend/pyproject.toml` 皆有結果
-- [ ] `grep -n 'MARKETING_VERSION: "1.3.0"' ios/project.yml` 有結果
-- [ ] `grep -n "v1.3.0" CHANGELOG.md` 有結果
-- [ ] 前端 `npm ci && npm run build`、後端 `uv sync --frozen` 在容器內成功（lockfile 與版號一致）
+- [x] `[ -f docs/Arch/adr/0009-asset-trades.md ]` 且 `grep -c "trade" docs/Arch/adr/0009-asset-trades.md` ≥ 1
+- [x] `grep -n '"version": "1.3.0"' frontend/package.json` 與 `grep -n '^version = "1.3.0"' backend/pyproject.toml` 皆有結果
+- [x] `grep -n 'MARKETING_VERSION: "1.3.0"' ios/project.yml` 有結果
+- [x] `grep -n "v1.3.0" CHANGELOG.md` 有結果
+- [x] 前端 `npm ci && npm run build`、後端 `uv sync --frozen` 在容器內成功（lockfile 與版號一致）
 
 ## 必讀檔（Just-in-time）
 
