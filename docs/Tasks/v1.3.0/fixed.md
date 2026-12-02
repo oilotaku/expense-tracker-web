@@ -100,3 +100,14 @@
 - **修正**: 情境與測試改為一組虛構值（持股名稱、代號、帳戶名、金額整組替換，維持平均成本、損益與合計之間的算術關係）；舊資料轉換的實際對照與預期值移到維運紀錄，規格只寫流程；改寫本分支所有未推送 commit，讓原始內容不進公開歷史（改寫前留本機備份分支，不推送）。task-038 該行改為「某位使用者」。
 - **rule**: NONE（建議 `/harness-reflect` 評估是否新增規則：文件與測試只用虛構資料，推送前比對正式資料關鍵字）
 - **後續**: main 既有那一行的歷史仍在公開 repo，是否改寫已公開歷史由使用者決定。
+
+## §10 — 「最近一筆」依 created_at 排序，同時送出的兩筆會判斷錯誰可刪（harness-scan AD-022）
+
+- **time**: 2026-12-02T13:54:00+08:00
+- **commit**: 見本節所在 commit
+- **files**: `backend/app/repositories/asset_trade_repository.py`、`backend/tests/services/test_asset_trade_service.py`
+- **問題**: 同一持股兩筆賣出同時送出時，持股鎖讓兩筆依序生效，但 `created_at`（`now()`）是 transaction 開始時間，先開始、後生效的那筆 created_at 反而較早；清單的 `deletable` 與刪除檢查會把先生效的那筆當成最近一筆，真正最後生效的那筆刪不掉，刪先生效那筆則會用過期的數量與本金還原持股。
+- **根因**: 排序定義把 created_at 當成寫入先後，沒考慮它在 PostgreSQL 是 transaction 開始時間，而非列寫入時間。
+- **修正**: `_LATEST_FIRST` 改為（成交日期新到舊、自增 uid 新到舊）。同一持股的成交都在持股鎖之後寫入，uid 即實際生效順序；成交日期不得早於最近一筆（§5、task-012），兩者一致。測試以兩條連線重現：A 先開 transaction、B 賣出並 commit、A 再賣出，A 必須是唯一可刪且能正確還原。
+- **rule**: NONE
+- **後續**: 無。

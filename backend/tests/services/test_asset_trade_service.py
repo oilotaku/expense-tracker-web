@@ -811,3 +811,60 @@ async def test_concurrent_buys_of_new_symbol_create_single_holding() -> None:
             assert await _balance(check, account_uid) == Decimal("92900")
     finally:
         await _cleanup_committed_user(user_uid)
+
+
+async def test_latest_trade_follows_apply_order_not_transaction_start_time() -> None:
+    # AD-022：created_at 是 transaction 開始時間（now()），
+    # 先開始、後 commit 的那筆 created_at 反而較早。同一持股的成交被持股鎖排成先後，
+    # 「最近一筆」（唯一可刪的那筆）要依實際生效順序判斷。
+    async with AsyncSessionLocal() as setup:
+        user_uid = await _make_user(setup)
+        account_uid = await _make_account(setup, user_uid)
+        asset_uid = await _make_holding(setup, user_uid, "2330", "10", "股", "10", "10000")
+        await setup.commit()
+
+    try:
+        async with AsyncSessionLocal() as early, AsyncSessionLocal() as late:
+            # early 先開始 transaction，之後它寫入的 created_at 都是這個時間點
+            await early.execute(select(func.now()))
+            first = await _sell(late, user_uid, account_uid, asset_uid, "5", "股", "6000")
+            await late.commit()
+            second = await _sell(early, user_uid, account_uid, asset_uid, "5", "股", "4000")
+            await early.commit()
+
+        async with AsyncSessionLocal() as check:
+            created = dict(
+                (
+                    await check.execute(
+                        select(AssetTrade.asset_trade_uid, AssetTrade.created_at).where(
+                            AssetTrade.financial_asset_uid == asset_uid
+                        )
+                    )
+                ).all()
+            )
+            # 前提：後生效的那筆 created_at 比較早
+            assert created[second.trade.asset_trade_uid] < created[first.trade.asset_trade_uid]
+
+            service = _service(check)
+            entries = await service.list_trades(user_uid=user_uid)
+            assert [e.trade.asset_trade_uid for e in entries] == [
+                second.trade.asset_trade_uid,
+                first.trade.asset_trade_uid,
+            ]
+            assert [e.trade.asset_trade_uid for e in entries if e.deletable] == [
+                second.trade.asset_trade_uid
+            ]
+
+            await service.delete(user_uid=user_uid, asset_trade_uid=second.trade.asset_trade_uid)
+            await check.commit()
+            # 撤回最後生效的全部賣出 → 回到第一筆賣出後：5 股、本金 5,000
+            assert await _holding(check, asset_uid) == (
+                Decimal("5"),
+                Decimal("5"),
+                "股",
+                Decimal("5000"),
+                False,
+            )
+            assert await _balance(check, account_uid) == Decimal("6000")
+    finally:
+        await _cleanup_committed_user(user_uid)

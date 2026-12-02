@@ -10,12 +10,13 @@ from app.models.asset_trade import AssetTrade, AssetTradeSide
 from app.models.financial_asset import FinancialAsset
 from app.models.transaction import Transaction, TransactionType
 
-# 「最近一筆」的唯一排序定義：成交日期新到舊，同日再依建立時間；同一個 DB transaction 內建立的列
-# created_at 相同（now() 是 transaction 開始時間），最後以自增 uid 穩定排序。成交清單的排序、
-# 單一持股的最近一筆、清單 `deletable` 的判斷都用這一份，規則調整只改這裡。
+# 「最近一筆」的唯一排序定義：成交日期新到舊，同日再依自增 uid（寫入順序）。不用 created_at：
+# 它是 transaction 開始時間（now()），兩筆同時進來時先開始、後 commit 的那筆反而較早（AD-022）。
+# 同一持股的成交都在持股鎖之後寫入，uid 順序即實際生效順序；成交日期又不得早於最近一筆
+# （task-012），兩者一致。成交清單的排序、單一持股的最近一筆、清單 `deletable` 的判斷都用這一份，
+# 規則調整只改這裡。
 _LATEST_FIRST = (
     AssetTrade.trade_date.desc(),
-    AssetTrade.created_at.desc(),
     AssetTrade.uid.desc(),
 )
 
