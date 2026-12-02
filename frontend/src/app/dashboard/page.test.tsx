@@ -353,6 +353,48 @@ describe('DashboardPage', () => {
     })
   })
 
+  describe('最近交易的買賣列（S130-10）', () => {
+    function tradeRow(uid: string, side: 'buy' | 'sell', amount: string) {
+      return {
+        transaction_uid: uid,
+        account_uid: 'a-cash',
+        category_uid: null,
+        transaction_date: '2026-09-04T00:00:00+08:00',
+        description: '',
+        amount,
+        transaction_type: 'trade' as const,
+        payment_method: '',
+        tags: [],
+        transfer_group_uid: null,
+        transfer_direction: null,
+        transfer_counterpart_account_uid: null,
+        trade: {
+          asset_trade_uid: `at-${uid}`,
+          side,
+          asset_name: '2330',
+          asset_type: 'stock' as const,
+          input_quantity: '100.0000',
+          input_unit: '股',
+        },
+      }
+    }
+
+    it('S130-10 trade 列顯示「買入／賣出 名稱 數量」與帶號金額', () => {
+      useListTransactionsQuery.mockReturnValue({
+        data: {
+          items: [tradeRow('t-buy', 'buy', '102145.00'), tradeRow('t-sell', 'sell', '49000.00')],
+          total: 2,
+        },
+      })
+      render(<DashboardPage />)
+
+      expect(screen.getByText('09/04 買入 2330 100 股')).toBeInTheDocument()
+      expect(screen.getByText('09/04 賣出 2330 100 股')).toBeInTheDocument()
+      expect(screen.getByText(/^-102,145 /)).toBeInTheDocument()
+      expect(screen.getByText(/^\+49,000 /)).toBeInTheDocument()
+    })
+  })
+
   describe('PIN 快速登入提醒', () => {
     const REMINDER_TITLE = '要設定 PIN 快速登入嗎？'
     const REMINDER_STORAGE_KEY = 'pin-reminder-shown:u1'

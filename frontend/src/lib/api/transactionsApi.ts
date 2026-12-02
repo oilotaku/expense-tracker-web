@@ -7,6 +7,24 @@ import { unwrapData, type ApiResponse } from './types'
 // `components['schemas']['TransactionResponse']` 等型別。
 export type TransactionType = 'income' | 'expense' | 'transfer'
 
+/**
+ * 交易清單回應與 `transaction_type` 篩選可出現的類型：多了 `trade`（資產買賣在交易端的映射列，
+ * task-003）。`trade` 列只能在資產頁管理，建立/更新交易的請求型別（`NonTransferType`）不含它。
+ */
+export type ListedTransactionType = TransactionType | 'trade'
+
+export type TradeSide = 'buy' | 'sell'
+
+/** `trade` 列的資產買賣摘要；非 trade 列為 null。數量是 4 位小數字串，畫面只去尾 0、不轉浮點數。 */
+export interface TransactionTradeSummary {
+  asset_trade_uid: string
+  side: TradeSide
+  asset_name: string
+  asset_type: 'stock' | 'us_stock' | 'metal' | 'fund'
+  input_quantity: string
+  input_unit: string
+}
+
 /** 轉帳（雙分錄）方向：`out` 為轉出的那一列、`in` 為轉入的那一列（→ TransferDirection）。 */
 export type TransferDirection = 'out' | 'in'
 
@@ -28,8 +46,9 @@ export interface TransactionResponse {
   transaction_date: string
   description: string
   // Decimal 由後端 field_serializer 轉字串（DB-038），前端不解析成 number 以免精度誤差
+  // trade 列的 amount 同為正數字串，方向看 trade.side（buy 為 -、sell 為 +）
   amount: string
-  transaction_type: TransactionType
+  transaction_type: ListedTransactionType
   payment_method: string
   tags: TagResponse[]
   // 以下三個欄位只有轉帳列（transaction_type === 'transfer'）才有值，一般收支交易恆為 null。
@@ -38,6 +57,8 @@ export interface TransactionResponse {
   // 「這一列」的對方帳戶 uid：OUT 列填目標帳戶、IN 列填來源帳戶，讓 UI 顯示「A → B」不用
   // 額外打 API（→ TransactionList.tsx accountNameByUid 查表）。
   transfer_counterpart_account_uid: string | null
+  // 只有 trade 列有值；其餘（含舊後端未帶此欄位）視為 null。
+  trade?: TransactionTradeSummary | null
 }
 
 export interface TransactionCreateRequest {
@@ -80,7 +101,7 @@ export interface TransactionListFilter {
   category_uid?: string
   // 後端篩選（task-002）：帶 account_uid 時轉帳只回該帳戶那一側
   account_uid?: string
-  transaction_type?: TransactionType
+  transaction_type?: ListedTransactionType
   date_from?: string
   date_to?: string
   limit?: number

@@ -117,6 +117,15 @@ const CHART_FORMAT_VALUE = (amount: number): string => formatAmount(String(amoun
 // 用中性色（同 TransactionList.tsx 轉帳列的既有配色決定）。
 // whitespace-nowrap：同 StatTile.tsx 的既有註解，避免瀏覽器把負號單獨斷成一行
 // （→ StatTile.tsx 同一類 bug 的修法）。
+// 買賣列文字：「買入／賣出 名稱 數量 單位」；數量是 4 位小數字串，只去小數尾端的 0、不轉浮點數。
+function tradeSummaryText(trade: TransactionResponse['trade']): string {
+  if (!trade) return '資產買賣'
+  const quantity = trade.input_quantity.includes('.')
+    ? trade.input_quantity.replace(/0+$/, '').replace(/\.$/, '')
+    : trade.input_quantity
+  return `${trade.side === 'buy' ? '買入' : '賣出'} ${trade.asset_name} ${quantity} ${trade.input_unit}`
+}
+
 const transactionAmountClassName = cva(
   'shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums md:text-base',
   {
@@ -125,6 +134,8 @@ const transactionAmountClassName = cva(
         income: 'text-income-700',
         expense: 'text-expense-700',
         transfer: 'text-text-primary',
+        tradeBuy: 'text-expense-700',
+        tradeSell: 'text-income-700',
       },
     },
     defaultVariants: { transactionType: 'expense' },
@@ -137,7 +148,13 @@ const transactionAmountClassName = cva(
 // 外幣帳戶功能：一筆交易的金額是「該筆交易所屬帳戶」的原生幣別，不能一律假設 NT$（→
 // NetWorthCard.tsx 帳戶總覽同一類 bug 的修法），故走 formatMoney 並帶入實際幣別代碼（PROJ-001）。
 function signedTransactionAmount(transaction: TransactionResponse, currency: string): string {
-  const sign = transactionAmountSign(transaction.transaction_type)
+  // 買賣列：買入 -、賣出 +（方向看 trade.side，amount 恆為正數）
+  const sign =
+    transaction.transaction_type === 'trade'
+      ? transaction.trade?.side === 'sell'
+        ? '+'
+        : '-'
+      : transactionAmountSign(transaction.transaction_type)
   return `${sign}${formatMoney(transaction.amount, currency)} ${currency}`
 }
 
@@ -420,7 +437,9 @@ function DashboardContent(): ReactNode {
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm text-text-primary md:text-base">
                         {toDisplayDate(transaction.transaction_date)}{' '}
-                        {transaction.transaction_type === 'transfer'
+                        {transaction.transaction_type === 'trade'
+                          ? tradeSummaryText(transaction.trade ?? null)
+                          : transaction.transaction_type === 'transfer'
                           ? `${transaction.transfer_direction === 'in' ? '轉入 ←' : '轉出 →'} ${
                               accountNames.get(transaction.transfer_counterpart_account_uid ?? '') ??
                               '未知帳戶'
@@ -435,7 +454,12 @@ function DashboardContent(): ReactNode {
                     </span>
                     <span
                       className={transactionAmountClassName({
-                        transactionType: transaction.transaction_type,
+                        transactionType:
+                          transaction.transaction_type === 'trade'
+                            ? transaction.trade?.side === 'sell'
+                              ? 'tradeSell'
+                              : 'tradeBuy'
+                            : transaction.transaction_type,
                       })}
                     >
                       {signedTransactionAmount(

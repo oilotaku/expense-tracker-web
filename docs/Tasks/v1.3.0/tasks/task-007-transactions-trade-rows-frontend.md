@@ -1,7 +1,7 @@
 ---
 id: task-007
 title: 交易清單、總覽最近交易與篩選顯示買賣列（前端）
-status: in_progress
+status: done
 parallel: true
 depends_on: [task-003]
 affected_files:
@@ -27,10 +27,10 @@ rules: [rules/10-frontend/00-overview.md, rules/10-frontend/02-api-and-state.md,
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/components/TransactionList.test.tsx src/app/transactions/page.test.tsx src/app/dashboard/page.test.tsx src/components/transactions/TransactionFormDialog.test.tsx` 全綠（msw），測試名稱含情境編號：S130-10（一買一賣 → 顯示「買入 2330 100 股」金額 −102,145 與「賣出 …」金額帶 +；篩選「買賣」送出 `transaction_type=trade`）、S130-11（`trade` 列沒有編輯與刪除按鈕，有「在資產頁管理」連結指向 `/assets`）
-- [ ] 另含：總覽最近交易的 `trade` 列顯示「買入／賣出 名稱」；表單的收支類型選項只有收入、支出、轉帳
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
-- [ ] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
+- [x] `npm run test -- --run src/components/TransactionList.test.tsx src/app/transactions/page.test.tsx src/app/dashboard/page.test.tsx src/components/transactions/TransactionFormDialog.test.tsx` 全綠（msw），測試名稱含情境編號：S130-10（一買一賣 → 顯示「買入 2330 100 股」金額 −102,145 與「賣出 …」金額帶 +；篩選「買賣」送出 `transaction_type=trade`）、S130-11（`trade` 列沒有編輯與刪除按鈕，有「在資產頁管理」連結指向 `/assets`）
+- [x] 另含：總覽最近交易的 `trade` 列顯示「買入／賣出 名稱」；表單的收支類型選項只有收入、支出、轉帳
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
 
 前端指令在 `node:<NODE_VERSION>-alpine` 容器內執行，同 `AGENTS.md § Build / Test / Lint`。
 
