@@ -1,0 +1,58 @@
+# Tasks v1.3.0
+
+> 狀態：進行中（已完成 0/11）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+
+| # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
+| --- | --- | --- | --- | --- | --- | --- |
+| 001 | 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心） | pending | — | — | `backend/app/models/asset_trade.py`、`backend/app/models/transaction.py`、`backend/alembic/versions/{rev}_add_asset_trades.py`、`backend/app/services/asset_trade_service.py` … | — |
+| 002 | /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端） | pending | ✓ | 001 | `backend/app/api/v1/asset_trades.py`、`backend/app/api/v1/__init__.py`、`backend/app/schemas/asset_trade.py`、`backend/tests/api/test_asset_trades.py` | — |
+| 003 | 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端） | pending | ✓ | 001 | `backend/app/services/dashboard_service.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/app/api/v1/recurring_rules.py` … | — |
+| 004 | 舊股票收支轉成買賣的轉換工具（後端） | pending | ✓ | 001 | `backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/test_convert_legacy_trades.py` … | — |
+| 005 | 資產頁買入與賣出表單（前端） | pending | ✓ | 002 | `frontend/src/lib/api/assetTradesApi.ts`、`frontend/src/components/assets/TradeFormDialog.tsx`、`frontend/src/app/assets/page.tsx` … | — |
+| 006 | 已實現損益區、成交紀錄刪除與刪除持股（前端） | pending | — | 005 | `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/lib/api/assetsApi.ts`、`frontend/src/app/assets/page.tsx` … | — |
+| 007 | 交易清單、總覽最近交易與篩選顯示買賣列（前端） | pending | ✓ | 003 | `frontend/src/lib/api/transactionsApi.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/app/dashboard/page.tsx` … | — |
+| 008 | 買賣流程 e2e（route mock，不碰 DB） | pending | — | 006、007 | `frontend/e2e/asset-trades.spec.ts` | — |
+| 009 | iOS 交易類型容錯解碼與交易清單顯示買賣列 | pending | ✓ | 003 | `ios/ExpenseTracker/Core/Logic/TransactionKind.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/Transactions/TransactionListView.swift` … | — |
+| 010 | iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交 | pending | — | 002、009 | `ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/More/AssetTradeViews.swift` … | — |
+| 011 | ADR-0009、CHANGELOG 與版號 | pending | — | 001～010 | `docs/Arch/adr/0009-asset-trades.md`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml`、`ios/project.yml` … | — |
+
+- [ ] task-001
+- [ ] task-002
+- [ ] task-003
+- [ ] task-004
+- [ ] task-005
+- [ ] task-006
+- [ ] task-007
+- [ ] task-008
+- [ ] task-009
+- [ ] task-010
+- [ ] task-011
+
+**執行順序**：001 → {002、003、004 並行} → {005（等 002）、007（等 003）、009（等 003）並行} → 006（等 005）、010（等 002、009）→ 008（等 006、007）→ 011。預估合計 48 人力小時。
+
+## 收口清單（task 全部 done 後，下列手動驗收完成才算發版）
+
+- [ ] `/harness-scan` 無 🔴，指出的修正併入並記 `fixed.md`
+- [ ] 推分支後 GitHub Actions：`ci.yml` 全綠、`ios-build.yml` 編譯 App 成功（推送需使用者同意）
+- [ ] 以正式庫備份的副本演練 migration（upgrade 成功、既有交易筆數與帳戶餘額不變）
+- [ ] **上線順序**（ADR-0009）：① 部署後端與網頁（部署前備份正式庫）→ ② 使用者裝好 iOS 1.3.0 → ③ 才開始記買賣
+- [ ] 部署後對正式站執行 `frontend/e2e/asset-trades.spec.ts`（route mock，不寫入正式庫）
+- [ ] iOS 實機手測：S130-21、S130-23（task-010）
+- [ ] 舊資料轉換（S130-24）：iOS 新版裝好後，備份正式庫 → 使用者提供或確認對照檔（內容見維運紀錄，不入 repo）→ dry-run 給使用者看 → `--apply` → 確認帳戶餘額不變、已實現損益符合維運紀錄的預期值
+- [ ] `/harness-reflect`（minor 版必跑）
+
+## 盲點
+
+propose 沒寫明、拆解時採保守預設（不多動資料、不改既有行為）的邊界，全部寫進對應 task 的目標與 Acceptance：
+
+- **成交日期不能晚於今天**（001）：避免誤填未來日期；今天以 API_TZ 計。
+- **買賣列沒有分類**（001、003）：分類欄為 NULL，自然不進分類統計；描述固定「買入／賣出 名稱 數量單位」。
+- **刪除的不可還原情況**（001）：持股被手動改過數量、還原後會變負 → 409；帳戶已刪除 → 409；持股是被手動刪除（不是賣光移除）→ 409。都不動任何資料。
+- **持股沒有本金**（001、006）：正式庫目前 0 筆；賣出時成本與損益為空，損益區顯示「—」且不計入合計。
+- **賣出後的單位**（001）：原本以「張」記、賣出後不足整張 → 改以「股」表示，數量不變。
+- **買入時同名持股已被移除**（001）：開新持股，與現行「新增持股」規則相同。
+- **損益月份**（002）：依成交日期在 API_TZ 的月份；年度選單 = 有賣出紀錄的年度 + 今年。
+- **migration downgrade**（001）：已有 `trade` 列時 downgrade 會因約束失敗，屬預期，不刪資料；round-trip 測試在無 `trade` 列時執行。
+- **舊版 iOS**：只有出現 `trade` 列後才會壞，migration 本身不建立 `trade` 列，所以部署後端不影響舊 App（見收口上線順序）。
+- **轉換對照檔不進 repo**（004）：內含正式資料的 uid，收口時在本機產生、用完即刪。
+- **規則檔位置**：`harness-engineering-services/` 已 gitignore，不在 worktree；worker 以主 checkout 的絕對路徑讀取規則。
