@@ -68,3 +68,14 @@
 - **rule**: PROJ-001
 - **後續**: 無。
 
+## §7 — e2e S120-08 找不到帳戶篩選欄位（部署後首次實跑才發現）
+
+- **time**: 2026-12-02T08:55:00+08:00
+- **commit**: pending（分支 `fix/e2e-s120-08-selector`）
+- **files**: `frontend/e2e/transactions-load-more.spec.ts`
+- **問題**: 對正式站實跑 8 案中 S120-08 手機與桌機兩案逾時，`getByLabel('帳戶', { exact: true })` 找不到元素；其餘 6 案通過。
+- **根因**: 篩選欄位是 `<label>` 包住 `<span>` 與 `<select>`，label 的文字包含所有 option，`exact` 比對不到；task-006 的 Acceptance 只要求 `--list` 列得出案例，本機沒有可跑 e2e 的站台，選擇器從未實際執行過就標 done。
+- **修正**: 改用 `<span>` 文字定位同一個 label 內的 `<select>`；對正式站重跑 8/8 全綠。
+- **rule**: CORE-066
+- **後續**: reflect 候選——e2e task 的 Acceptance 不可只驗 `--list`；無法實跑時 task 不得標 done，改標 blocked 或把實跑列為 done 的前提。畫面可考慮改用 `htmlFor` / `aria-label` 讓 `getByLabel` 可用。
+

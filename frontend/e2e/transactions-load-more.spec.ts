@@ -185,7 +185,12 @@ for (const { label, width, height, isMobile } of VIEWPORTS) {
         await page.getByRole('button', { name: '篩選', exact: true }).click()
         scope = page.getByRole('dialog')
       }
-      await scope.getByLabel('帳戶', { exact: true }).selectOption({ label: CASH.name })
+      // 篩選欄位是 <label><span>帳戶</span><select/></label>：label 的文字包含所有 option，
+      // getByLabel 的 exact 比對不到，改用 span 文字定位到同一個 label 內的 select。
+      await scope
+        .locator('label', { has: page.locator('span', { hasText: /^帳戶$/ }) })
+        .locator('select')
+        .selectOption({ label: CASH.name })
       if (isMobile) {
         await page.getByRole('button', { name: '關閉' }).click()
         await expect(page.getByRole('dialog')).toHaveCount(0)
