@@ -34,7 +34,7 @@
 
 ## 收口清單（task 全部 done 後，下列手動驗收完成才算發版）
 
-- [ ] `/harness-scan` 無 🔴，指出的修正併入並記 `fixed.md`
+- [x] `/harness-scan` 無 🔴，指出的修正併入並記 `fixed.md`（`scan-261202131946`：AD-021/022/023、R-FE-006 已修，fixed §9~§13；🔵 AD-024~026、PROJ-001 未修，留待後續版本）
 - [ ] 推分支後 GitHub Actions：`ci.yml` 全綠、`ios-build.yml` 編譯 App 成功（推送需使用者同意）
 - [ ] 以正式庫備份的副本演練 migration（upgrade 成功、既有交易筆數與帳戶餘額不變）
 - [ ] **上線順序**（ADR-0009）：① 部署後端與網頁（部署前備份正式庫）→ ② 使用者裝好 iOS 1.3.0 → ③ 才開始記買賣
