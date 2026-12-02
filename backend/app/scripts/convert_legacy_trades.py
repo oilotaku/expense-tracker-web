@@ -43,6 +43,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import app.models  # noqa: F401  單獨執行時載入全部 model，外鍵指到的表（users 等）才解析得到
 from app.core.db import AsyncSessionLocal
 from app.models.account import Account
 from app.models.asset_trade import AssetTrade, AssetTradeSide

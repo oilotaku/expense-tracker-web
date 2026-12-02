@@ -5,6 +5,8 @@
 """
 
 import json
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
@@ -406,3 +408,23 @@ async def test_cli_exit_codes(db: AsyncSession, tmp_path: Path) -> None:
     assert await _trade_count(db, s.user) == 0
     assert await run([good, "--apply"], session_factory=_factory(db)) == 0
     assert await _trade_count(db, s.user) == 3
+
+
+def test_cli_standalone_loads_every_table_referenced_by_foreign_keys() -> None:
+    # `python -m app.scripts.convert_legacy_trades` 在全新直譯器執行，不會經過 app.main；
+    # 外鍵指到的表（例如 users）沒載入時，寫入會丟 NoReferencedTableError
+    # （fixed §14，正式庫副本演練時發現）
+    code = (
+        "import app.scripts.convert_legacy_trades\n"
+        "from app.core.db import Base\n"
+        "[fk.column for table in Base.metadata.tables.values() for fk in table.foreign_keys]\n"
+        "Base.metadata.sorted_tables\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-1500:]

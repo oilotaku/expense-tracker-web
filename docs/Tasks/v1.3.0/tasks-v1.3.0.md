@@ -36,7 +36,7 @@
 
 - [x] `/harness-scan` 無 🔴，指出的修正併入並記 `fixed.md`（`scan-261202131946`：AD-021/022/023、R-FE-006 已修，fixed §9~§13；🔵 AD-024~026、PROJ-001 未修，留待後續版本）
 - [x] 推分支後 GitHub Actions：`ci.yml` 全綠、`ios-build.yml` 編譯 App 成功（推送需使用者同意）（2026-12-02 `e4ca7cc`：ios-build run 46822256100 成功；ci run 46822252281 除 secret-scan 外全綠，secret-scan 唯一命中為 main 既有提交 `878b54d` 的 `config.py:24`（手動觸發才掃全歷史，同 v1.2.0 的誤判），本分支提交無命中）
-- [ ] 以正式庫備份的副本演練 migration（upgrade 成功、既有交易筆數與帳戶餘額不變）
+- [x] 以正式庫備份的副本演練 migration（upgrade 成功、既有交易筆數與帳戶餘額不變）（2026-12-02 臨時容器還原當下匯出的副本：`c440c5f7cd9c → 4eaaa447dbbb` 成功，交易／帳戶／持股的筆數、合計與內容雜湊皆不變；downgrade 再 upgrade 成功；同副本演練舊資料轉換，發現並修正 fixed §14）
 - [ ] **上線順序**（ADR-0009）：① 部署後端與網頁（部署前備份正式庫）→ ② 使用者裝好 iOS 1.3.0 → ③ 才開始記買賣
 - [ ] 部署後對正式站執行 `frontend/e2e/asset-trades.spec.ts`（route mock，不寫入正式庫）
 - [ ] iOS 實機手測：S130-21、S130-23（task-010）

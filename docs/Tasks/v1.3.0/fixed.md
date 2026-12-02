@@ -144,3 +144,14 @@
 - **修正**: `ConfirmDialog` 加 `confirming` prop：確認與取消鈕停用、ESC／遮罩不關閉；刪除成交與刪除持股傳入 mutation 的 `isLoading`，兩個 handler 開頭再擋一次。測試：ConfirmDialog 停用時不觸發回呼；TradeHistoryList 刪除中連點只送一次 DELETE、不出現錯誤。
 - **rule**: NONE
 - **後續**: 其他既有使用處（帳戶、分類、預算、週期規則、負債、交易清單、後台、圖示）未改，同樣問題存在但不在本版範圍。
+
+## §14 — 舊資料轉換腳本單獨執行時寫入失敗（找不到 users 表）
+
+- **time**: 2026-12-02T14:19:00+08:00
+- **commit**: 見本節所在 commit
+- **files**: `backend/app/models/__init__.py`、`backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/test_convert_legacy_trades.py`
+- **問題**: 正式庫副本演練時，`python -m app.scripts.convert_legacy_trades <對照檔>` 在第一次 flush 丟 `NoReferencedTableError`（`transactions.user_uid` 找不到 `users` 表），dry-run 也跑不起來。
+- **根因**: `app/models/__init__.py` 只匯入 `BaseModel`，alembic `env.py` 的「匯入所有 model」註解與實際不符；腳本只匯入自己用到的 model，`User` 等表沒註冊。pytest 經 conftest 載入整個 app，所有 model 都在，CLI 測試只在同一個直譯器內呼叫 `run()`，測不到。
+- **修正**: `app/models/__init__.py` 匯入全部 model 模組；轉換腳本 `import app.models`。補測試：全新子直譯器只匯入腳本，所有外鍵指向的表都解析得到。修正後副本演練：dry-run／`--apply`／重跑（全部略過）皆結束碼 0，結果符合維運紀錄的預期值。
+- **rule**: NONE（建議 `/harness-reflect` 評估：一次性工具要在全新直譯器實跑一次才算驗收）
+- **後續**: 無。
