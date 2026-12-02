@@ -56,6 +56,7 @@ describe('RealizedGainsSection', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-02T04:00:00Z'))
+    window.localStorage.clear()
     server.use(
       http.get(`${BASE}/asset-trades`, ({ request }) => {
         const year = new URL(request.url).searchParams.get('year')
@@ -95,6 +96,23 @@ describe('RealizedGainsSection', () => {
     expect(rows[0]).toHaveTextContent('-NT$5,000')
     expect(rows[2]).toHaveTextContent('黃金')
     expect(rows[2]).toHaveTextContent('+NT$1,000')
+  })
+
+  it('S130-13 損益顏色跟隨漲跌配色偏好：預設紅漲綠跌（與資產頁未實現損益一致）', async () => {
+    renderSection()
+    const details = await screen.findByRole('list', { name: '賣出明細' })
+    await within(details).findAllByRole('listitem')
+    expect(within(details).getByText('-NT$5,000')).toHaveClass('text-income-700')
+    expect(within(details).getByText('+NT$1,000')).toHaveClass('text-expense-700')
+  })
+
+  it('S130-13 損益顏色跟隨漲跌配色偏好：切成綠漲紅跌', async () => {
+    window.localStorage.setItem('price-color-scheme-preference', 'green-up')
+    renderSection()
+    const details = await screen.findByRole('list', { name: '賣出明細' })
+    await within(details).findAllByRole('listitem')
+    expect(within(details).getByText('-NT$5,000')).toHaveClass('text-expense-700')
+    expect(within(details).getByText('+NT$1,000')).toHaveClass('text-income-700')
   })
 
   it('S130-13 成本或損益為 null 的列顯示「—」', async () => {

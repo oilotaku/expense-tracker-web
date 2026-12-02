@@ -3,19 +3,21 @@
 import { useState, type ReactNode } from 'react'
 import { CurvedCard } from '@/components/common/CurvedCard'
 import { ErrorState, LoadingState } from '@/components/common/StateBlocks'
+import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import { useGetRealizedSummaryQuery, useListAssetTradesQuery } from '@/lib/api/assetTradesApi'
 import { formatAmount } from '@/utils/format'
 
-// 損益字串（後端 Decimal 字串）的正負判斷只看字串，不轉 number（PROJ-001）。
-function gainClassName(value: string): string {
-  if (value.startsWith('-')) return 'text-expense-700'
-  if (/^\+?0+(\.0+)?$/.test(value)) return 'text-text-primary'
-  return 'text-income-700'
+function isZero(value: string): boolean {
+  return /^[+-]?0+(\.0+)?$/.test(value)
 }
 
+// 損益字串（後端 Decimal 字串）的正負判斷只看字串，不轉 number（PROJ-001）。
+// 顏色跟資產頁未實現損益同一個漲跌配色偏好（預設紅漲綠跌），不用收支色（fixed §8）。
 function GainText({ value }: { value: string | null }): ReactNode {
+  const { colorForGain } = usePriceColorPreference()
   if (value === null) return <span className="text-text-secondary">—</span>
-  return <span className={`tabular-nums ${gainClassName(value)}`}>{formatAmount(value, true)}</span>
+  const className = isZero(value) ? 'text-text-primary' : colorForGain(!value.startsWith('-'))
+  return <span className={`tabular-nums ${className}`}>{formatAmount(value, true)}</span>
 }
 
 function todayYearInTaipei(): number {

@@ -78,3 +78,14 @@
 - **修正**: schema 的 `transaction_type` 收窄為收入或支出（`Literal`），`transfer` 與 `trade` 皆 422。正式庫 21 條規則全為 `expense`，不需修資料。
 - **rule**: NONE
 - **後續**: 無。
+
+## §8 — 網頁已實現損益固定用收支色，和同頁未實現損益的漲跌配色相反
+
+- **time**: 2026-12-02T19:30:00+08:00
+- **commit**: 見本節所在 commit
+- **files**: `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/RealizedGainsSection.test.tsx`
+- **問題**: 已實現損益區的正負色寫死為收支色（賺綠賠紅）；同一頁的未實現漲跌幅與 iOS 的漲跌徽章都依「漲跌配色偏好」（預設紅漲綠跌，台股慣例），預設設定下同一頁兩種損益顏色相反，網頁與 iOS 也不一致。task-010 worker 回報時發現。
+- **根因**: task-006 規格（orchestrator 撰寫）寫「損益正負用既有收支語意色」，沒有查到 `usePriceColorPreference` 已是資產損益的既有慣例。
+- **修正**: `GainText` 改用 `usePriceColorPreference().colorForGain`，0 維持中性色；測試補預設紅漲綠跌與切換綠漲紅跌兩條。成交紀錄、交易清單的買賣列是現金流方向（買入支出、賣出收入），維持收支色不變。
+- **rule**: NONE
+- **後續**: 無。
