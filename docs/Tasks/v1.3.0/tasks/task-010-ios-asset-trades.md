@@ -1,7 +1,7 @@
 ---
 id: task-010
 title: iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交
-status: pending
+status: done
 parallel: false
 depends_on: [task-002, task-009]
 affected_files:
@@ -26,10 +26,10 @@ iOS「更多 → 資產 / 負債」做到與網頁相同的買賣功能，串 ta
 
 ## Acceptance
 
-- [ ] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，`TradeInputTests` 測試名稱含情境編號：S130-04（14 股本金 36,000 賣 7 股實收 15,000 → 預估成本 18,000、損益 −3,000）、S130-06（3 股本金 1,000 依序各賣 1 股 → 333.33、333.33、333.34）、S130-07（持有 7 股輸入 8 股 → 驗證失敗）、S130-08（2 張本金 200,000 賣 500 股 → 成本 50,000）
-- [ ] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
-- [ ] App 能否編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）
-- [ ] 手動（收口時於實機）：S130-21（iOS 買入再賣出，帳戶、持股、損益與網頁一致）、S130-23（關掉網路 → 買入、賣出鈕停用並顯示「買賣需要連線」）
+- [x] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，`TradeInputTests` 測試名稱含情境編號：S130-04（14 股本金 36,000 賣 7 股實收 15,000 → 預估成本 18,000、損益 −3,000）、S130-06（3 股本金 1,000 依序各賣 1 股 → 333.33、333.33、333.34）、S130-07（持有 7 股輸入 8 股 → 驗證失敗）、S130-08（2 張本金 200,000 賣 500 股 → 成本 50,000）
+- [x] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
+- [ ] App 能否編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）——待推送
+- [ ] 手動（收口時於實機）：S130-21（iOS 買入再賣出，帳戶、持股、損益與網頁一致）、S130-23（關掉網路 → 買入、賣出鈕停用並顯示「買賣需要連線」）——待實機
 
 ## 必讀檔（Just-in-time）
 

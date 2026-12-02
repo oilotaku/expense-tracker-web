@@ -10,15 +10,6 @@ extension AssetType {
         }
     }
 
-    var units: [String] {
-        switch self {
-        case .stock: ["張", "股"]
-        case .us_stock: ["股"]
-        case .metal: ["錢", "兩"]
-        case .fund: ["單位"]
-        }
-    }
-
     var namePlaceholder: String {
         switch self {
         case .stock: "股票代號，例：2330"
@@ -45,40 +36,45 @@ struct AssetsView: View {
     @State private var editingLiability: Liability?
     @State private var repaying: Liability?
     @State private var planning: Liability?
+    @State private var showBuy = false
+    @State private var selling: FinancialAsset?
+    /// Set by 賣出 in the edit sheet; the sell sheet opens once the edit sheet has gone.
+    @State private var sellAfterEdit: FinancialAsset?
+    /// Confirmation after a buy or sell, with the server's realized gain.
+    @State private var tradeNote: String?
+    @State private var tradeBlocked: String?
 
     var body: some View {
         List {
             if let error { Section { ErrorBanner(message: error) } }
-            Section {
-                if assets.isEmpty { Text("尚無金融資產").foregroundStyle(Theme.textMuted) }
-                ForEach(assets) { a in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(a.asset_type.label).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Theme.primarySoft, in: Capsule()).foregroundStyle(Theme.primary)
-                                Text(a.name).font(.headline).lineLimit(1)
-                            }
-                            Text("\(MoneyFormat.plain(a.input_quantity.value)) \(a.input_unit)・本金 \(a.principal_amount.map { MoneyFormat.number($0.value) } ?? "—")")
-                                .font(.caption).foregroundStyle(Theme.textSecondary)
-                        }
-                        Spacer()
-                        GainBadge(percent: gains[a.financial_asset_uid])
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { editingAsset = a }
-                    .swipeActions(allowsFullSwipe: false) {
-                        Button(role: .destructive) { Task { await run { try await APIClient.shared.delete("/financial-assets/\(a.financial_asset_uid.uuidString)") } } } label: {
-                            Label("刪除", systemImage: "trash")
-                        }
-                    }
+            if let tradeNote {
+                Section {
+                    Label(tradeNote, systemImage: "checkmark.circle")
+                        .font(.footnote).foregroundStyle(Theme.income)
                 }
+            }
+            Section {
+                Button { showBuy = true } label: { Label("買入", systemImage: "cart.badge.plus") }
+                    .disabled(state.isOffline)
+                if state.isOffline { TradeOfflineNote() }
+                if assets.isEmpty { Text("尚無金融資產").foregroundStyle(Theme.textMuted) }
+                ForEach(assets) { a in assetRow(a) }
             } header: {
                 HStack {
                     Text("金融資產")
                     Spacer()
-                    Button { showAddAsset = true } label: { Image(systemName: "plus.circle") }
+                    Button { showAddAsset = true } label: { Label("登錄已持有的部位", systemImage: "plus.circle") }
+                        .labelStyle(.titleAndIcon)
                 }
+            } footer: {
+                if !assets.isEmpty { Text("點持股可編輯；向左滑可賣出或刪除。") }
+            }
+
+            Section {
+                NavigationLink { RealizedGainsView() } label: { Label("已實現損益", systemImage: "chart.bar.xaxis") }
+                NavigationLink { TradeHistoryView() } label: { Label("成交紀錄", systemImage: "list.bullet.rectangle") }
+            } header: {
+                Text("買賣紀錄")
             }
 
             Section {
@@ -95,12 +91,68 @@ struct AssetsView: View {
         .navigationTitle("資產 / 負債")
         .refreshable { await load() }
         .task(id: state.revision) { await load() }
-        .sheet(isPresented: $showAddAsset) { AssetFormView(asset: nil, existing: assets) { await load() } }
-        .sheet(item: $editingAsset) { AssetFormView(asset: $0, existing: assets) { await load() } }
+        .onDisappear { tradeNote = nil }
+        .sheet(isPresented: $showAddAsset) { AssetFormView(asset: nil, existing: assets, onSell: nil) { await load() } }
+        .sheet(item: $editingAsset, onDismiss: {
+            if let a = sellAfterEdit {
+                sellAfterEdit = nil
+                sell(a)
+            }
+        }) { a in
+            AssetFormView(asset: a, existing: assets, onSell: { sellAfterEdit = $0 }) { await load() }
+        }
+        .sheet(isPresented: $showBuy) { BuyTradeFormView(existing: assets) { tradeNote = $0 } }
+        .sheet(item: $selling) { a in SellTradeFormView(asset: a) { tradeNote = $0 } }
+        .alert(
+            "無法賣出",
+            isPresented: Binding(get: { tradeBlocked != nil }, set: { if !$0 { tradeBlocked = nil } }),
+            presenting: tradeBlocked
+        ) { _ in
+            Button("好", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
         .sheet(isPresented: $showAddLiability) { LiabilityFormView(liability: nil) { await load() } }
         .sheet(item: $editingLiability) { LiabilityFormView(liability: $0) { await load() } }
         .sheet(item: $repaying) { RepayFormView(liability: $0) { await load() } }
         .sheet(item: $planning) { l in RecurringFormView(rule: nil, liability: l) { await load() } }
+    }
+
+    private func assetRow(_ a: FinancialAsset) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(a.asset_type.label).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.primarySoft, in: Capsule()).foregroundStyle(Theme.primary)
+                    Text(a.name).font(.headline).lineLimit(1)
+                }
+                Text("\(MoneyFormat.plain(a.input_quantity.value)) \(a.input_unit)・本金 \(a.principal_amount.map { MoneyFormat.number($0.value) } ?? "—")")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+            Spacer()
+            GainBadge(percent: gains[a.financial_asset_uid])
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { editingAsset = a }
+        .swipeActions(allowsFullSwipe: false) {
+            Button(role: .destructive) { Task { await run { try await APIClient.shared.delete("/financial-assets/\(a.financial_asset_uid.uuidString)") } } } label: {
+                Label("刪除", systemImage: "trash")
+            }
+            Button { sell(a) } label: { Label("賣出", systemImage: "arrow.up.right.circle") }
+                .tint(Theme.primary)
+                .disabled(state.isOffline)
+        }
+        // VoiceOver: the actions rotor names the holding, and works without finding the swipe
+        .accessibilityAction(named: Text("賣出 \(a.name)")) { sell(a) }
+    }
+
+    /// Opens the sell form, or explains why it can't while offline.
+    private func sell(_ a: FinancialAsset) {
+        if state.isOffline {
+            tradeBlocked = TradeInput.offlineNotice
+        } else {
+            selling = a
+        }
     }
 
     private func liabilityRow(_ l: Liability) -> some View {
@@ -185,10 +237,15 @@ struct AssetsView: View {
     }
 }
 
+/// Add: 登錄已持有的部位 (holding and principal only, no account involved). Edit: manual correction of
+/// quantity and principal, plus the way into 賣出 from the row's tap.
 private struct AssetFormView: View {
+    @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
     let asset: FinancialAsset?
     let existing: [FinancialAsset]
+    /// Edit only: hands the holding back so the parent opens the sell form after this sheet closes.
+    let onSell: ((FinancialAsset) -> Void)?
     let onSaved: () async -> Void
 
     @State private var type: AssetType = .stock
@@ -235,13 +292,34 @@ private struct AssetFormView: View {
                     }
                     TextField("本金（新台幣）", text: $principal).keyboardType(.decimalPad)
                 } footer: {
-                    if let m = mergeTarget {
-                        Text("已有「\(m.name)」\(MoneyFormat.plain(m.input_quantity.value)) \(m.input_unit)，送出後會合併數量與本金，不會另開一筆")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let m = mergeTarget {
+                            Text("已有「\(m.name)」\(MoneyFormat.plain(m.input_quantity.value)) \(m.input_unit)，送出後會合併數量與本金，不會另開一筆")
+                        }
+                        if asset == nil {
+                            Text("只登錄已經持有的部位，不會動到帳戶餘額；要從帳戶付款請用「買入」。")
+                        } else {
+                            Text("這裡只手動更正數量與本金，不會動到帳戶餘額。")
+                        }
+                    }
+                }
+                if let a = asset, let onSell {
+                    Section {
+                        Button {
+                            onSell(a)
+                            dismiss()
+                        } label: {
+                            Label("賣出 \(a.name)", systemImage: "arrow.up.right.circle")
+                        }
+                        .disabled(state.isOffline)
+                        if state.isOffline { TradeOfflineNote() }
+                    } footer: {
+                        Text("賣出會把實收金額存回帳戶並記錄損益。")
                     }
                 }
                 if let error { Text(error).foregroundStyle(Theme.danger) }
             }
-            .navigationTitle(asset == nil ? "新增資產" : "編輯資產")
+            .navigationTitle(asset == nil ? "登錄已持有的部位" : "編輯資產")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

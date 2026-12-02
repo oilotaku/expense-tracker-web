@@ -1,7 +1,7 @@
 import Foundation
 
-// Money, LiabilityWrite, TransactionKind and TradeSummary live in Core/Logic so `swift test` can cover
-// their decoding and encoding.
+// Money, LiabilityWrite, TransactionKind, TradeSummary, AssetType and the /asset-trades request bodies live
+// in Core/Logic so `swift test` can cover their decoding, encoding and the trade math.
 
 struct APIEnvelope<T: Decodable>: Decodable {
     let success: Bool
@@ -169,11 +169,6 @@ struct BudgetUpdateRequest: Encodable { let limit_amount: Money }
 
 // MARK: - Assets & liabilities
 
-enum AssetType: String, Codable, CaseIterable, Identifiable {
-    case stock, us_stock, metal, fund
-    var id: String { rawValue }
-}
-
 struct FinancialAsset: Codable, Hashable, Identifiable {
     let financial_asset_uid: UUID
     let asset_type: AssetType
@@ -198,6 +193,57 @@ struct FinancialAssetUpdateRequest: Encodable {
     let input_quantity: Money
     let input_unit: String
     let principal_amount: Money?
+}
+
+// MARK: - Asset trades (/asset-trades)
+
+/// One buy or sell. `side` and `asset_type` stay strings so a value this build doesn't know can't make the
+/// trade list unreadable.
+struct AssetTrade: Codable, Hashable, Identifiable {
+    let asset_trade_uid: UUID
+    let financial_asset_uid: UUID
+    let account_uid: UUID
+    let asset_type: String
+    let asset_name: String
+    /// "buy" | "sell"
+    let side: String
+    /// "YYYY-MM-DD" (Asia/Taipei)
+    let trade_date: String
+    let input_quantity: Money
+    let input_unit: String
+    /// Paid (buy) or received (sell), unsigned.
+    let amount: Money
+    /// Sells only; nil on buys and when the holding had no principal.
+    let cost: Money?
+    let realized_gain: Money?
+    /// This sell emptied the holding, which was then removed.
+    let has_removed_holding: Bool
+    /// The holding's most recent trade, the only one the API lets you delete.
+    let deletable: Bool
+    var id: UUID { asset_trade_uid }
+
+    var isBuy: Bool { side == "buy" }
+    var isSell: Bool { side == "sell" }
+}
+
+/// POST /asset-trades/buy and /sell. After a full sell `removed` is true and `asset` is the holding's last state.
+struct AssetTradeResult: Decodable {
+    let trade: AssetTrade
+    let asset: FinancialAsset
+    let removed: Bool
+}
+
+struct RealizedMonth: Codable, Hashable {
+    /// 1...12
+    let month: Int
+    let total: Money
+}
+
+/// GET /asset-trades/realized-summary?year=: all 12 months, 0 where nothing was sold.
+struct RealizedSummary: Codable, Hashable {
+    let year: Int
+    let total: Money
+    let months: [RealizedMonth]
 }
 
 struct Liability: Codable, Hashable, Identifiable {
