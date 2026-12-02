@@ -1,7 +1,7 @@
 ---
 id: task-005
 title: 資產頁買入與賣出表單（前端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: [task-002]
 affected_files:
