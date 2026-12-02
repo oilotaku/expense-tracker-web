@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: [task-001]
 affected_files:
@@ -9,7 +9,9 @@ affected_files:
   - backend/app/api/v1/__init__.py
   - backend/app/schemas/asset_trade.py
   - backend/tests/api/test_asset_trades.py
-estimated_hours: 4
+  - backend/app/repositories/asset_trade_repository.py
+  - backend/app/services/asset_trade_service.py
+estimated_hours: 5
 rules: [rules/20-backend/01-routing.md, rules/20-backend/02-auth.md, rules/20-backend/05-exceptions-and-logging.md, rules/20-backend/07-testing.md, rules/00-core/04-api-docs.md, rules/00-core/03-timezone.md]
 ---
 ## 目標
@@ -39,3 +41,14 @@ rules: [rules/20-backend/01-routing.md, rules/20-backend/02-auth.md, rules/20-ba
 - rules/20-backend/07-testing.md
 - rules/00-core/04-api-docs.md
 - rules/00-core/03-timezone.md
+
+## Blocked（2026-12-02）
+
+- **卡點**：`AssetTradeRepository` 只有 create / find_by_asset_trade_uid / find_latest_by_financial_asset_uid / soft_delete，沒有「成交清單（side、year 篩選、join 持股名稱與類型，含已軟刪持股）」與「已實現損益依月份加總」的查詢；`AssetTradeService` 也沒有清單／summary／deletable 方法。這兩個 endpoint 與 `deletable` 無法只靠 affected_files（api、`__init__`、schemas、tests）完成。
+- **已試方案**：未寫任何程式；僅確認 service／repository 既有方法（見上）。API 層直接寫 SQLAlchemy 查詢與另一套排序會違反分層規則，且 `deletable` 會與 `find_latest_by_financial_asset_uid` 排序規則分岔，故不採用。
+- **建議**：擴充 affected_files，加入 `backend/app/repositories/asset_trade_repository.py`（新增 `list_by_user(user_uid, side, year)`、`sum_realized_gain_by_month(user_uid, year)`，並提供一次查出清單內各持股「最近一筆」uid 的方法，與 `find_latest_by_financial_asset_uid` 共用同一排序），必要時 `asset_trade_service.py` 加薄包裝；buy／sell／delete 三個 endpoint 不受影響，可先做。
+
+## 規格補充（2026-12-02，orchestrator，見 fixed.md §4）
+
+- affected_files 加入 `backend/app/repositories/asset_trade_repository.py`、`backend/app/services/asset_trade_service.py`；estimated_hours 4 → 5。
+- repository 新增：成交清單查詢（`side`、`year` 篩選，join 持股名稱與類型，含已軟刪持股，成交日期新到舊）、已實現損益依月份加總（損益 NULL 不計）、一次查出多個持股各自「最近一筆」成交 uid 的方法——排序**必須與** `find_latest_by_financial_asset_uid` 共用同一份定義（抽成單一排序表達式），`deletable` 只用它判斷。service 只加薄包裝，不改既有 buy／sell／delete 行為。

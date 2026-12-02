@@ -34,3 +34,14 @@
 - **修正**: 欄位命名為 `has_removed_holding`；task-004 檔內名稱同步更正。
 - **rule**: DB-006
 - **後續**: 無。
+
+## §4 — task-002 的 affected_files 漏標 repository，worker 停手
+
+- **time**: 2026-12-02T15:40:00+08:00
+- **commit**: pending
+- **files**: `docs/Tasks/v1.3.0/tasks/task-002-asset-trades-api-backend.md`
+- **問題**: task-002 要做成交清單、已實現損益合計與 `deletable`，但 task-001 的 repository 沒有對應查詢，而 task-002 的 affected_files 只有 API、schema 與測試，worker 依 CORE-140 標 blocked。
+- **根因**: 拆解時把「資料查詢」默認歸在 task-001，但 task-001 的目標只列了 buy／sell／delete，沒列清單與彙總查詢；拆 task 時沒有逐一對照每個 endpoint 需要的 repository 方法落在哪個 task。
+- **修正**: 補規格：task-002 affected_files 加入 `asset_trade_repository.py`、`asset_trade_service.py`（task-001 已 done、後續 task 依序執行，不會同時改），並要求「最近一筆」排序只有一份定義；同一 worker 續做。
+- **rule**: CORE-065
+- **後續**: reflect 候選——拆跨層 task 時，每個 endpoint 列出需要的 repository 方法並標明由哪個 task 實作。
