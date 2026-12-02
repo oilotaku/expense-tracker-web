@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端）
-status: in_progress
+status: done
 parallel: true
 depends_on: [task-001]
 affected_files:
@@ -29,9 +29,9 @@ rules: [rules/20-backend/01-routing.md, rules/20-backend/03-async-and-tx.md, rul
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/api/test_dashboard.py tests/api/test_budgets.py tests/api/test_transactions.py tests/api/test_recurring_rules.py` 全綠，測試名稱含情境編號：S130-09（本月生活支出 3,000、「股票」分類有預算，再買入 10,000、賣出 8,000 → 總覽收入、支出、結餘、收支趨勢、支出分類、預算已用金額都與沒有買賣時相同）、S130-10（一買一賣 → 清單兩列帶 `trade` 摘要；`transaction_type=trade` 只回這兩列）、S130-11（PATCH 與 DELETE `trade` 列 → 409，資料不變）、S130-12（建立 `trade` 類型週期規則 → 422）
-- [ ] `grep -n "!= TransactionType.TRANSFER" backend/app/services/dashboard_service.py` 無結果
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/api/test_dashboard.py tests/api/test_budgets.py tests/api/test_transactions.py tests/api/test_recurring_rules.py` 全綠，測試名稱含情境編號：S130-09（本月生活支出 3,000、「股票」分類有預算，再買入 10,000、賣出 8,000 → 總覽收入、支出、結餘、收支趨勢、支出分類、預算已用金額都與沒有買賣時相同）、S130-10（一買一賣 → 清單兩列帶 `trade` 摘要；`transaction_type=trade` 只回這兩列）、S130-11（PATCH 與 DELETE `trade` 列 → 409，資料不變）、S130-12（建立 `trade` 類型週期規則 → 422）
+- [x] `grep -n "!= TransactionType.TRANSFER" backend/app/services/dashboard_service.py` 無結果
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 

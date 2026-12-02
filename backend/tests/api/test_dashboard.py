@@ -6,14 +6,17 @@
 """
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from uuid import UUID
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_pricing_service
 from app.clients.stock_price_client import TwseMisTimeoutError
 from app.main import app
+from app.services.asset_trade_service import AssetTradeService
 
 _PASSWORD = "correct horse battery"
 
@@ -710,3 +713,72 @@ async def test_trend_converts_foreign_currency_to_twd(client: AsyncClient) -> No
     )
     items = {item["date"]: item for item in res.json()["data"]["items"]}
     assert items["2026-01-15"]["expense"] == "315.00"
+
+
+async def _make_trades(client: AsyncClient, db: AsyncSession, account_uid: str, day: date) -> None:
+    """經 `AssetTradeService` 建一買一賣（買入 10,000、賣出 8,000），今天固定在 2026-02-01。"""
+    me = await client.get("/api/v1/auth/me")
+    user_uid = UUID(me.json()["data"]["user_uid"])
+    service = AssetTradeService(db, now=lambda: datetime(2026, 2, 1, 4, 0, tzinfo=UTC))
+    bought = await service.buy(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        asset_type="stock",
+        name="2330",
+        quantity=Decimal("10"),
+        unit="股",
+        amount=Decimal("10000.00"),
+        trade_date=day,
+    )
+    await service.sell(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        financial_asset_uid=bought.asset.financial_asset_uid,
+        quantity=Decimal("5"),
+        unit="股",
+        amount=Decimal("8000.00"),
+        trade_date=day,
+    )
+
+
+async def test_s130_09_trades_excluded_from_summary_trend_breakdown_and_budget(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "dashboard-s130-09@example.com")
+    account_uid = await _create_account(client)
+    categories = await _list_category_uids(client)
+    stock_res = await client.post(
+        "/api/v1/categories", json={"name": "股票", "color": "#E8834B", "icon": "bell"}
+    )
+    stock_uid = stock_res.json()["data"]["category_uid"]
+    await _create_budget(client, stock_uid, "monthly", "5000.00")
+    await _create_transaction(
+        client,
+        account_uid,
+        categories["餐飲"],
+        datetime.fromisoformat("2026-01-10T12:00:00+08:00"),
+        "3000.00",
+        "expense",
+    )
+    range_params = {
+        "date_from": "2026-01-01T00:00:00+08:00",
+        "date_to": "2026-01-31T23:59:59+08:00",
+    }
+
+    async def snapshot() -> dict[str, object]:
+        summary = await _get_summary(client, "month", *range_params.values())
+        trend = await client.get("/api/v1/dashboard/trend", params=range_params)
+        breakdown = await client.get("/api/v1/dashboard/category-breakdown", params=range_params)
+        return {
+            "summary": summary,
+            "trend": trend.json()["data"],
+            "breakdown": breakdown.json()["data"],
+        }
+
+    before = await snapshot()
+    await _make_trades(client, db, account_uid, date(2026, 1, 12))
+    after = await snapshot()
+
+    assert after == before
+    assert after["summary"]["income"] == "0.00"  # type: ignore[index]
+    assert after["summary"]["expense"] == "3000.00"  # type: ignore[index]
