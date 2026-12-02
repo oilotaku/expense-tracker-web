@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端）
-status: in_progress
+status: done
 parallel: true
 depends_on: [task-001]
 affected_files:
@@ -27,9 +27,9 @@ rules: [rules/20-backend/01-routing.md, rules/20-backend/02-auth.md, rules/20-ba
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/api/test_asset_trades.py` 全綠，測試名稱含情境編號：S130-03（日幣帳戶買入 → 422、餘額不變）、S130-07（賣超過持有 → 422）、S130-13（2026-11 賣出賺 1,000、2026-12 兩筆賠 6,000 與 4,000 → 清單三筆；summary 11 月 1,000、12 月 −10,000、全年 −9,000）、S130-14（`year=2025` 無賣出 → 清單空、summary 全年 0 且 12 個月皆 0）、S130-16（先買後賣後 DELETE 買入 → 409）
-- [ ] 另含：別的使用者的持股賣出 → 404；未登入 → 401；`deletable` 只在最近一筆為 true；POST buy 回 201 且 `GET /api/v1/financial-assets` 看得到合併後持股
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/api/test_asset_trades.py` 全綠，測試名稱含情境編號：S130-03（日幣帳戶買入 → 422、餘額不變）、S130-07（賣超過持有 → 422）、S130-13（2026-11 賣出賺 1,000、2026-12 兩筆賠 6,000 與 4,000 → 清單三筆；summary 11 月 1,000、12 月 −10,000、全年 −9,000）、S130-14（`year=2025` 無賣出 → 清單空、summary 全年 0 且 12 個月皆 0）、S130-16（先買後賣後 DELETE 買入 → 409）
+- [x] 另含：別的使用者的持股賣出 → 404；未登入 → 401；`deletable` 只在最近一筆為 true；POST buy 回 201 且 `GET /api/v1/financial-assets` 看得到合併後持股
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 

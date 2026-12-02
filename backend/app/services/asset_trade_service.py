@@ -11,7 +11,7 @@
 - 「今天」以 API_TZ 認定（→ CORE-041），`now` 可注入供測試固定時間（→ BE-088）。
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -54,6 +54,24 @@ class TradeResult:
     asset: FinancialAsset
 
 
+@dataclass(frozen=True)
+class TradeListEntry:
+    """成交清單一列：成交、其持股（含已軟刪）、是否為該持股最近一筆（可刪）。"""
+
+    trade: AssetTrade
+    asset: FinancialAsset
+    deletable: bool
+
+
+@dataclass(frozen=True)
+class RealizedSummary:
+    """`months` 固定 12 筆（1..12），沒有賣出的月份為 0。"""
+
+    year: int
+    total: Decimal
+    months: list[tuple[int, Decimal]]
+
+
 def _unprocessable(detail: str) -> AppError:
     return AppError(detail, response_code=422, status_code=422)
 
@@ -70,6 +88,38 @@ class AssetTradeService:
         self.account_repo = AccountRepository(db)
         self.asset_repo = FinancialAssetRepository(db)
         self.trade_repo = AssetTradeRepository(db)
+
+    def today(self) -> date:
+        """API_TZ 的今天（成交日期預設值）。"""
+        return to_api_tz(self._now()).date()
+
+    async def list_trades(
+        self, *, user_uid: UUID, side: AssetTradeSide | None = None, year: int | None = None
+    ) -> Sequence[TradeListEntry]:
+        rows = await self.trade_repo.list_by_user(user_uid, side=side, year=year)
+        latest = await self.trade_repo.find_latest_uids_by_financial_asset_uids(
+            list({trade.financial_asset_uid for trade, _ in rows})
+        )
+        return [
+            TradeListEntry(
+                trade=trade,
+                asset=asset,
+                deletable=latest.get(trade.financial_asset_uid) == trade.asset_trade_uid,
+            )
+            for trade, asset in rows
+        ]
+
+    async def is_latest(self, trade: AssetTrade) -> bool:
+        """這筆是否為該持股最近一筆成交（可刪）；與清單 `deletable` 同一份排序定義。"""
+        latest = await self.trade_repo.find_latest_by_financial_asset_uid(trade.financial_asset_uid)
+        return latest is not None and latest.asset_trade_uid == trade.asset_trade_uid
+
+    async def realized_summary(self, *, user_uid: UUID, year: int) -> RealizedSummary:
+        by_month = await self.trade_repo.sum_realized_gain_by_month(user_uid, year)
+        months = [(m, by_month.get(m, Decimal("0.00"))) for m in range(1, 13)]
+        return RealizedSummary(
+            year=year, total=sum((t for _, t in months), Decimal("0.00")), months=months
+        )
 
     async def buy(
         self,

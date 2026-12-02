@@ -1,12 +1,23 @@
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import extract, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.asset_trade import AssetTrade, AssetTradeSide
+from app.models.financial_asset import FinancialAsset
 from app.models.transaction import Transaction, TransactionType
+
+# 「最近一筆」的唯一排序定義：成交日期新到舊，同日再依建立時間；同一個 DB transaction 內建立的列
+# created_at 相同（now() 是 transaction 開始時間），最後以自增 uid 穩定排序。成交清單的排序、
+# 單一持股的最近一筆、清單 `deletable` 的判斷都用這一份，規則調整只改這裡。
+_LATEST_FIRST = (
+    AssetTrade.trade_date.desc(),
+    AssetTrade.created_at.desc(),
+    AssetTrade.uid.desc(),
+)
 
 
 class AssetTradeRepository:
@@ -97,20 +108,76 @@ class AssetTradeRepository:
     async def find_latest_by_financial_asset_uid(
         self, financial_asset_uid: UUID
     ) -> AssetTrade | None:
-        """該持股最近一筆未刪除成交：成交日期新到舊，同日再依建立時間；同一個 DB transaction 內
-        建立的列 created_at 相同（now() 是 transaction 開始時間），最後以自增 uid 穩定排序。"""
+        """該持股最近一筆未刪除成交（排序 → `_LATEST_FIRST`）。"""
         stmt = (
             select(AssetTrade)
             .where(
                 AssetTrade.financial_asset_uid == financial_asset_uid,
                 AssetTrade.is_deleted.is_(False),
             )
-            .order_by(
-                AssetTrade.trade_date.desc(), AssetTrade.created_at.desc(), AssetTrade.uid.desc()
-            )
+            .order_by(*_LATEST_FIRST)
             .limit(1)
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def find_latest_uids_by_financial_asset_uids(
+        self, financial_asset_uids: Sequence[UUID]
+    ) -> dict[UUID, UUID]:
+        """一次查多檔持股各自最近一筆未刪除成交的 uid（持股 uid → 成交 uid），排序同上。"""
+        if not financial_asset_uids:
+            return {}
+        stmt = (
+            select(AssetTrade.financial_asset_uid, AssetTrade.asset_trade_uid)
+            .where(
+                AssetTrade.financial_asset_uid.in_(financial_asset_uids),
+                AssetTrade.is_deleted.is_(False),
+            )
+            .distinct(AssetTrade.financial_asset_uid)
+            .order_by(AssetTrade.financial_asset_uid, *_LATEST_FIRST)
+        )
+        return {asset_uid: trade_uid for asset_uid, trade_uid in (await self.db.execute(stmt))}
+
+    async def list_by_user(
+        self, user_uid: UUID, *, side: AssetTradeSide | None = None, year: int | None = None
+    ) -> Sequence[tuple[AssetTrade, FinancialAsset]]:
+        """成交清單（含已軟刪持股的名稱與類型），可依方向、成交年度篩選；排序 → `_LATEST_FIRST`。"""
+        stmt = (
+            select(AssetTrade, FinancialAsset)
+            .join(
+                FinancialAsset,
+                FinancialAsset.financial_asset_uid == AssetTrade.financial_asset_uid,
+            )
+            .where(AssetTrade.user_uid == user_uid, AssetTrade.is_deleted.is_(False))
+            .order_by(*_LATEST_FIRST)
+        )
+        if side is not None:
+            stmt = stmt.where(AssetTrade.side == side)
+        if year is not None:
+            stmt = stmt.where(
+                AssetTrade.trade_date >= date(year, 1, 1),
+                AssetTrade.trade_date < date(year + 1, 1, 1),
+            )
+        return [(trade, asset) for trade, asset in (await self.db.execute(stmt)).all()]
+
+    async def sum_realized_gain_by_month(self, user_uid: UUID, year: int) -> dict[int, Decimal]:
+        """該年各月已實現損益加總（月份 → 合計）；只有有賣出的月份有值，損益 NULL 的賣出不計。
+
+        `trade_date` 本身就是 API_TZ 的日曆日，直接取月份即可（→ AssetTrade 模型說明）。
+        """
+        month = extract("month", AssetTrade.trade_date)
+        stmt = (
+            select(month, func.sum(AssetTrade.realized_gain))
+            .where(
+                AssetTrade.user_uid == user_uid,
+                AssetTrade.is_deleted.is_(False),
+                AssetTrade.side == AssetTradeSide.SELL,
+                AssetTrade.realized_gain.is_not(None),
+                AssetTrade.trade_date >= date(year, 1, 1),
+                AssetTrade.trade_date < date(year + 1, 1, 1),
+            )
+            .group_by(month)
+        )
+        return {int(m): total for m, total in (await self.db.execute(stmt)).all()}
 
     async def soft_delete(self, trade: AssetTrade, deleted_by: UUID) -> None:
         """成交紀錄與對應的 trade 交易一併軟刪；餘額、持股的還原由呼叫端負責。"""
