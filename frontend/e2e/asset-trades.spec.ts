@@ -360,8 +360,11 @@ async function mockBackend(page: Page, world: World): Promise<URLSearchParams[]>
 
 /** 欄位是 <label><span>名稱</span><input|select/></label>：以 span 文字定位同一個 label 內的控制項。 */
 function field(scope: Page | Locator, label: string): Locator {
+  // `has` 的內層 locator 以外層的 label 為根比對，必須從 page 起頭；scope 是 Locator（對話框、區塊）時
+  // 若用 scope.locator 會把 scope 自己的選擇器串進去，變成「label 裡面找對話框」而永遠找不到（fixed §15）
+  const root = 'goto' in scope ? scope : scope.page()
   return scope
-    .locator('label', { has: scope.locator('span', { hasText: new RegExp(`^${label}$`) }) })
+    .locator('label', { has: root.locator('span', { hasText: new RegExp(`^${label}$`) }) })
     .locator('input, select')
 }
 
@@ -401,7 +404,7 @@ for (const { label, width, height, isMobile } of VIEWPORTS) {
       await mockBackend(page, world)
       await openAssets(page)
       await expect(holdingsSection(page).getByText('尚未新增任何金融資產')).toBeVisible()
-      await expect(page.getByText('登錄已持有的部位')).toBeVisible()
+      await expect(page.getByRole('button', { name: '登錄已持有的部位' })).toBeVisible()
 
       await holdingsSection(page).getByRole('button', { name: '買入', exact: true }).click()
       const dialog = page.getByRole('dialog')
@@ -497,7 +500,8 @@ for (const { label, width, height, isMobile } of VIEWPORTS) {
       await expect(months.getByRole('listitem')).toHaveCount(2)
       await expect(months).toContainText(/1 月[\s\S]*-NT\$5,000/)
       await expect(months).toContainText(/2 月[\s\S]*-NT\$4,000/)
-      await expect(field(section, '年度')).toHaveValue(String(THIS_YEAR))
+      // 「年度」是 label 內的文字節點（不在 span 裡），用 label 關聯定位
+      await expect(section.getByLabel('年度')).toHaveValue(String(THIS_YEAR))
       await expectNoHorizontalOverflow(page)
     })
 

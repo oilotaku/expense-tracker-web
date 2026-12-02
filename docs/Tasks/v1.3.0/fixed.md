@@ -155,3 +155,14 @@
 - **修正**: `app/models/__init__.py` 匯入全部 model 模組；轉換腳本 `import app.models`。補測試：全新子直譯器只匯入腳本，所有外鍵指向的表都解析得到。修正後副本演練：dry-run／`--apply`／重跑（全部略過）皆結束碼 0，結果符合維運紀錄的預期值。
 - **rule**: NONE（建議 `/harness-reflect` 評估：一次性工具要在全新直譯器實跑一次才算驗收）
 - **後續**: 無。
+
+## §15 — 資產買賣 e2e 在正式站首次實跑 7/10 失敗：輔助函式 field() 在對話框、區塊內找不到欄位
+
+- **time**: 2026-12-02T14:58:00+08:00
+- **commit**: 見本節所在 commit
+- **files**: `frontend/e2e/asset-trades.spec.ts`、`docs/Tasks/v1.3.0/tasks/task-008-asset-trades-e2e.md`、`docs/Tasks/v1.3.0/tasks-v1.3.0.md`
+- **問題**: 部署後對正式站執行，S130-05、S130-13（兩種寬度）與手機 S130-10 找不到欄位而逾時；S130-01（兩種寬度）的 `getByText('登錄已持有的部位')` 同時對到按鈕與說明文字（strict mode）。畫面本身正確（錯誤快照中欄位都在，「買賣」選項也在）。
+- **根因**: `field()` 的 `has:` 內層 locator 用 `scope.locator(...)` 建立；scope 是 Locator 時內層會帶上 scope 自己的選擇器（等於在 label 裡找對話框），只有 scope 為 page 時才對。「年度」是 label 的文字節點，不在 span 內。task-008 本機只驗 `--list`，沒有對真實頁面跑過（同 v1.2.0 §7）。
+- **修正**: `field()` 的內層改由 page 起頭；S130-01 改用 `getByRole('button', { name: '登錄已持有的部位' })`；S130-13 年度改 `getByLabel('年度')`。正式站重跑 10/10，回歸 v1.2.0 兩支 e2e 13/13。
+- **rule**: NONE（與 v1.2.0 §7 同類：e2e 只驗 `--list` 不算驗收；已列入 reflect-report-261202143149 候選 15）
+- **後續**: 無。
