@@ -5,10 +5,14 @@ struct TransactionRow: View {
     let transaction: Transaction
     var compact = false
 
-    private var isTransfer: Bool { transaction.transaction_type == .transfer }
+    private var kind: TransactionKind { transaction.transaction_type }
+    private var isTransfer: Bool { kind == .transfer }
 
     private var title: String {
         let date = DateCoding.display(transaction.transaction_date, compact ? "MM/dd" : "yyyy/MM/dd")
+        if let headline = kind.headline(trade: transaction.trade) {
+            return "\(date)・\(headline)"
+        }
         if isTransfer {
             let other = state.account(transaction.transfer_counterpart_account_uid)?.name ?? "?"
             return "\(date)・轉帳 \(transaction.transfer_direction == .out ? "→" : "←") \(other)"
@@ -24,12 +28,7 @@ struct TransactionRow: View {
 
     private var amountText: String {
         let currency = state.account(transaction.account_uid)?.currency ?? .TWD
-        let sign: String
-        switch transaction.transaction_type {
-        case .income: sign = "+"
-        case .expense: sign = "-"
-        case .transfer: sign = transaction.transfer_direction == .out ? "-" : "+"
-        }
+        let sign = kind.amountSign(transferOut: transaction.transfer_direction == .out, trade: transaction.trade)
         return "\(sign)\(MoneyFormat.number(transaction.amount.value, fraction: compact ? 0 : 2)) \(currency.rawValue)"
     }
 
@@ -37,6 +36,8 @@ struct TransactionRow: View {
         HStack(spacing: 12) {
             if isTransfer {
                 IconBadge(icon: "bank", color: Theme.chartOther, size: 34)
+            } else if kind == .trade {
+                BuiltinIconBadge(symbol: "chart.line.uptrend.xyaxis", color: Theme.chartOther, size: 34)
             } else if let c = state.category(transaction.category_uid) {
                 IconBadge(icon: c.icon, color: c.color, size: 34)
             } else {
@@ -50,11 +51,13 @@ struct TransactionRow: View {
             Text(amountText)
                 .layoutPriority(1)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Theme.amountColor(transaction.transaction_type))
+                .foregroundStyle(Theme.amountColor(kind))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .contentShape(Rectangle())
+        // one VoiceOver stop per row: "date・買入 名稱 數量 單位, 明細・帳戶, -金額 幣別"
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -71,12 +74,13 @@ struct TransactionListView: View {
     @State private var dateTo = Date()
     @State private var categoryUID: UUID?
     @State private var accountUID: UUID?
-    @State private var typeFilter: TransactionType?
+    @State private var typeFilter: TransactionKind?
     @State private var showFilters = false
 
     @State private var editing: Transaction?
     @State private var deleting: Transaction?
     @State private var pendingAction: PendingWrite?
+    @State private var blockedNotice: String?
 
     private let pageSize = 100
 
@@ -99,6 +103,11 @@ struct TransactionListView: View {
                 ForEach(visible) { t in
                     TransactionRow(transaction: t)
                         .onTapGesture {
+                            // trade rows are managed on the assets screen (the API answers 409); unknown types can't be sent back
+                            if let notice = t.transaction_type.editBlockedNotice {
+                                blockedNotice = notice
+                                return
+                            }
                             // transfer amounts are edited in the source currency, so always open the outbound row
                             if t.transfer_direction == .in,
                                let out = items.first(where: { $0.transfer_group_uid == t.transfer_group_uid && $0.transfer_direction == .out }) {
@@ -108,7 +117,9 @@ struct TransactionListView: View {
                             }
                         }
                         .swipeActions {
-                            Button(role: .destructive) { deleting = t } label: { Label("刪除", systemImage: "trash") }
+                            if t.transaction_type.isEditable {
+                                Button(role: .destructive) { deleting = t } label: { Label("刪除", systemImage: "trash") }
+                            }
                         }
                 }
                 if items.count < total {
@@ -136,6 +147,15 @@ struct TransactionListView: View {
         .refreshable { await reload() }
         .task(id: filterKey) { await reload() }
         .sheet(item: $editing) { t in TransactionFormView(mode: .edit(t)) }
+        .alert(
+            "無法在這裡編輯",
+            isPresented: Binding(get: { blockedNotice != nil }, set: { if !$0 { blockedNotice = nil } }),
+            presenting: blockedNotice
+        ) { _ in
+            Button("好", role: .cancel) {}
+        } message: { notice in
+            Text(notice)
+        }
         .confirmationDialog(
             pendingAction?.status == .uncertain ? "上次上傳中途斷線，伺服器可能已經收到這筆" : "這筆離線記帳上傳失敗",
             isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
@@ -201,8 +221,8 @@ struct TransactionListView: View {
                 ForEach(state.accounts) { Text($0.name).tag(UUID?.some($0.account_uid)) }
             }
             Picker("類型", selection: $typeFilter) {
-                Text("全部類型").tag(TransactionType?.none)
-                ForEach(TransactionType.allCases) { Text($0.label).tag(TransactionType?.some($0)) }
+                Text("全部類型").tag(TransactionKind?.none)
+                ForEach(TransactionKind.filterable) { Text($0.label).tag(TransactionKind?.some($0)) }
             }
             if hasFilter {
                 Button("清除篩選") {

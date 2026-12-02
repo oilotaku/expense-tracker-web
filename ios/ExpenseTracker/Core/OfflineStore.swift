@@ -64,6 +64,15 @@ struct PendingWrite: Codable, Hashable, Identifiable {
     enum Payload: Codable, Hashable {
         case transaction(TransactionWrite)
         case transfer(TransferWrite)
+
+        /// The queue only takes what the record form sends: income / expense / transfer
+        /// (`trade` rows are created by /asset-trades, and anything else can't be encoded).
+        var isQueueable: Bool {
+            switch self {
+            case let .transaction(b): b.transaction_type.isWritable
+            case .transfer: true
+            }
+        }
     }
 
     /// waiting / uncertain / failed, shared with the upload rules (same stored strings).
@@ -83,12 +92,13 @@ struct PendingWrite: Codable, Hashable, Identifiable {
             Transaction(transaction_uid: id, account_uid: b.account_uid, category_uid: b.category_uid,
                         transaction_date: b.transaction_date, description: b.description, amount: b.amount,
                         transaction_type: b.transaction_type, payment_method: b.payment_method, tags: [],
-                        transfer_group_uid: nil, transfer_direction: nil, transfer_counterpart_account_uid: nil)
+                        transfer_group_uid: nil, transfer_direction: nil, transfer_counterpart_account_uid: nil, trade: nil)
         case let .transfer(b):
             Transaction(transaction_uid: id, account_uid: b.from_account_uid, category_uid: nil,
                         transaction_date: b.transaction_date, description: b.description, amount: b.amount,
                         transaction_type: .transfer, payment_method: b.payment_method, tags: [],
-                        transfer_group_uid: id, transfer_direction: .out, transfer_counterpart_account_uid: b.to_account_uid)
+                        transfer_group_uid: id, transfer_direction: .out, transfer_counterpart_account_uid: b.to_account_uid,
+                        trade: nil)
         }
     }
 }
@@ -101,8 +111,9 @@ enum PendingStore {
         return (try? JSONDecoder().decode([PendingWrite].self, from: data)) ?? []
     }
 
+    /// An item that couldn't be encoded would make the whole file fail to save, so only queueable ones are written.
     static func save(_ items: [PendingWrite]) {
-        guard let data = try? JSONEncoder().encode(items) else { return }
+        guard let data = try? JSONEncoder().encode(items.filter(\.payload.isQueueable)) else { return }
         OfflineFiles.write(data, to: url)
     }
 }

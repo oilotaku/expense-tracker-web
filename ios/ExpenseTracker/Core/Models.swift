@@ -1,6 +1,7 @@
 import Foundation
 
-// Money and LiabilityWrite live in Core/Logic so `swift test` can cover their encoding.
+// Money, LiabilityWrite, TransactionKind and TradeSummary live in Core/Logic so `swift test` can cover
+// their decoding and encoding.
 
 struct APIEnvelope<T: Decodable>: Decodable {
     let success: Bool
@@ -9,18 +10,6 @@ struct APIEnvelope<T: Decodable>: Decodable {
 }
 
 struct Empty: Codable {}
-
-enum TransactionType: String, Codable, CaseIterable, Identifiable {
-    case income, expense, transfer
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .income: "收入"
-        case .expense: "支出"
-        case .transfer: "轉帳"
-        }
-    }
-}
 
 enum Currency: String, Codable, CaseIterable, Identifiable {
     case TWD, USD, JPY, EUR, CNY, HKD, GBP, AUD, KRW, THB
@@ -108,12 +97,14 @@ struct Transaction: Codable, Hashable, Identifiable {
     let transaction_date: Date
     let description: String
     let amount: Money
-    let transaction_type: TransactionType
+    let transaction_type: TransactionKind
     let payment_method: String
     let tags: [Tag]
     let transfer_group_uid: UUID?
     let transfer_direction: TransferDirection?
     let transfer_counterpart_account_uid: UUID?
+    /// Only on `trade` rows.
+    let trade: TradeSummary?
     var id: UUID { transaction_uid }
 }
 
@@ -123,7 +114,7 @@ struct TransactionWrite: Codable, Hashable {
     let transaction_date: Date
     let description: String
     let amount: Money
-    let transaction_type: TransactionType
+    let transaction_type: TransactionKind
     let payment_method: String
     var tags: [String]? = nil
 }
@@ -267,7 +258,7 @@ struct RecurringRule: Codable, Hashable, Identifiable {
     let category_uid: UUID
     let description: String
     let amount: Money
-    let transaction_type: TransactionType
+    let transaction_type: TransactionKind
     let payment_method: String
     let interval_unit: IntervalUnit
     let interval_count: Int
@@ -284,7 +275,7 @@ struct RecurringRuleWrite: Encodable {
     let category_uid: UUID?
     let description: String
     let amount: Money
-    let transaction_type: TransactionType
+    let transaction_type: TransactionKind
     let payment_method: String
     let interval_unit: IntervalUnit
     let interval_count: Int
