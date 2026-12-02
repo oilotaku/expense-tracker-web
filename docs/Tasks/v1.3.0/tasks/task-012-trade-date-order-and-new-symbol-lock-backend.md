@@ -1,7 +1,7 @@
 ---
 id: task-012
 title: 成交日期不得早於該持股最近一筆、新代號買入加鎖（後端）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-002]
 affected_files:
