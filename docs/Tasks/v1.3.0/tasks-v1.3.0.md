@@ -4,18 +4,18 @@
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心） | done | — | — | `backend/app/models/asset_trade.py`、`backend/app/models/transaction.py`、`backend/alembic/versions/{rev}_add_asset_trades.py`、`backend/app/services/asset_trade_service.py` … | worker-A（opus） |
-| 002 | /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端） | in_progress | ✓ | 001 | `backend/app/api/v1/asset_trades.py`、`backend/app/schemas/asset_trade.py`、`backend/app/repositories/asset_trade_repository.py`、`backend/app/services/asset_trade_service.py` … | worker-B（sonnet） |
-| 003 | 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端） | pending | ✓ | 001 | `backend/app/services/dashboard_service.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/app/api/v1/recurring_rules.py` …、、 | worker-B（sonnet） |
-| 004 | 舊股票收支轉成買賣的轉換工具（後端） | pending | ✓ | 001 | `backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/test_convert_legacy_trades.py` …、、 | worker-B（sonnet） |
-| 005 | 資產頁買入與賣出表單（前端） | pending | ✓ | 002 | `frontend/src/lib/api/assetTradesApi.ts`、`frontend/src/components/assets/TradeFormDialog.tsx`、`frontend/src/app/assets/page.tsx` …、、 | worker-B（sonnet） |
-| 006 | 已實現損益區、成交紀錄刪除與刪除持股（前端） | pending、、 | worker-B（sonnet） | 005 | `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/lib/api/assetsApi.ts`、`frontend/src/app/assets/page.tsx` …、、 | worker-B（sonnet） |
-| 007 | 交易清單、總覽最近交易與篩選顯示買賣列（前端） | pending | ✓ | 003 | `frontend/src/lib/api/transactionsApi.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/app/dashboard/page.tsx` …、、 | worker-B（sonnet） |
-| 008 | 買賣流程 e2e（route mock，不碰 DB） | pending、、 | worker-B（sonnet） | 006、007 | `frontend/e2e/asset-trades.spec.ts`、、 | worker-B（sonnet） |
-| 009 | iOS 交易類型容錯解碼與交易清單顯示買賣列 | pending | ✓ | 003 | `ios/ExpenseTracker/Core/Logic/TransactionKind.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/Transactions/TransactionListView.swift` …、、 | worker-B（sonnet） |
-| 010 | iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交 | pending、、 | worker-B（sonnet） | 002、009 | `ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/More/AssetTradeViews.swift` …、、 | worker-B（sonnet） |
-| 011 | ADR-0009、CHANGELOG 與版號 | pending、、 | worker-B（sonnet） | 001～010 | `docs/Arch/adr/0009-asset-trades.md`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml`、`ios/project.yml` …、、 | worker-B（sonnet） |
-| 012 | 成交日期不得早於該持股最近一筆、新代號買入加鎖（後端；propose 變更紀錄 2026-12-02） | pending | — | 002 | `backend/app/services/asset_trade_service.py`、`backend/app/repositories/asset_trade_repository.py`、`backend/tests/services/test_asset_trade_service.py` | — |
+| 001 | 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心） | done | — | — | `backend/app/models/asset_trade.py`、`backend/app/models/transaction.py`、`backend/app/models/__init__.py`、`backend/alembic/versions/{rev}_add_asset_trades.py` … | worker-A（opus） |
+| 002 | /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端） | in_progress | ✓ | 001 | `backend/app/api/v1/asset_trades.py`、`backend/app/api/v1/__init__.py`、`backend/app/schemas/asset_trade.py`、`backend/tests/api/test_asset_trades.py` … | worker-B（sonnet） |
+| 003 | 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端） | pending | ✓ | 001 | `backend/app/services/dashboard_service.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/schemas/transaction.py`、`backend/app/api/v1/transactions.py` … | — |
+| 004 | 舊股票收支轉成買賣的轉換工具（後端） | pending | ✓ | 001 | `backend/app/scripts/__init__.py`、`backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/__init__.py`、`backend/tests/scripts/test_convert_legacy_trades.py` | — |
+| 005 | 資產頁買入與賣出表單（前端） | pending | ✓ | 002 | `frontend/src/lib/api/assetTradesApi.ts`、`frontend/src/lib/api/assetTradesApi.test.ts`、`frontend/src/components/assets/TradeFormDialog.tsx`、`frontend/src/components/assets/TradeFormDialog.test.tsx` … | — |
+| 006 | 已實現損益區、成交紀錄刪除與刪除持股（前端） | pending | — | 005 | `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/RealizedGainsSection.test.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/components/assets/TradeHistoryList.test.tsx` … | — |
+| 007 | 交易清單、總覽最近交易與篩選顯示買賣列（前端） | pending | ✓ | 003 | `frontend/src/lib/api/transactionsApi.ts`、`frontend/src/components/TransactionList.tsx`、`frontend/src/components/TransactionList.test.tsx`、`frontend/src/app/transactions/page.tsx` … | — |
+| 008 | 買賣流程 e2e（route mock，不碰 DB） | pending | — | 006、007 | `frontend/e2e/asset-trades.spec.ts` | — |
+| 009 | iOS 交易類型容錯解碼與交易清單顯示買賣列 | pending | ✓ | 003 | `ios/ExpenseTracker/Core/Logic/TransactionKind.swift`、`ios/Tests/LogicTests/TransactionKindTests.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Core/OfflineStore.swift` … | — |
+| 010 | iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交 | pending | — | 002、009 | `ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`ios/Tests/LogicTests/TradeInputTests.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift` … | — |
+| 011 | ADR-0009、CHANGELOG 與版號 | pending | — | 001、002、003、004、005、006、007、008、009、010、012 | `docs/Arch/adr/0009-asset-trades.md`、`CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json` … | — |
+| 012 | 成交日期不得早於該持股最近一筆、新代號買入加鎖（後端）（propose 變更紀錄 2026-12-02） | pending | — | 002 | `backend/app/services/asset_trade_service.py`、`backend/app/repositories/asset_trade_repository.py`、`backend/tests/services/test_asset_trade_service.py` | — |
 
 - [x] task-001
 - [ ] task-002
