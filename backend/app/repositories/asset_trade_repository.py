@@ -120,6 +120,16 @@ class AssetTradeRepository:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
+    async def lock_symbol(self, user_uid: UUID, asset_type: str, name: str) -> None:
+        """以（使用者、資產類型、正規化名稱）取交易層級 advisory lock，transaction 結束自動釋放。
+
+        新代號還沒有持股列可 `FOR UPDATE`；買入先取這把鎖再查找／建立持股，兩筆同時買入同一個
+        新代號時第二筆會等第一筆 commit，再合併進它建的持股（fixed §6）。名稱正規化與
+        `FinancialAssetRepository.find_active_by_name` 的比對方式一致（去前後空白、轉小寫）。
+        """
+        key = f"asset_trade_symbol:{user_uid}:{asset_type}:{name.strip().lower()}"
+        await self.db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
+
     async def find_latest_uids_by_financial_asset_uids(
         self, financial_asset_uids: Sequence[UUID]
     ) -> dict[UUID, UUID]:

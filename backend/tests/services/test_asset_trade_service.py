@@ -651,6 +651,76 @@ async def test_deleting_other_users_trade_returns_404(db: AsyncSession) -> None:
     assert (await _trade_row(db, bought.trade.asset_trade_uid))[0] is False
 
 
+# ---------------------------------------------------------------- 成交日期順序（S130-26）
+
+
+async def test_s130_26_trade_dated_before_latest_trade_is_rejected_same_day_allowed(
+    db: AsyncSession,
+) -> None:
+    user_uid = await _make_user(db)
+    account_uid = await _make_account(db, user_uid)
+    asset_uid = await _make_holding(db, user_uid, "2317", "14", "股", "14", "36000")
+    await _sell(db, user_uid, account_uid, asset_uid, "7", "股", "15000", trade_date=TODAY)
+
+    with pytest.raises(AppError) as exc:
+        await _sell(
+            db, user_uid, account_uid, asset_uid, "1", "股", "2000", trade_date=date(2026, 12, 1)
+        )
+
+    assert exc.value.status_code == 422
+    assert "2026-12-02" in exc.value.detail
+    assert await _balance(db, account_uid) == Decimal("15000")
+    assert await _holding(db, asset_uid) == (
+        Decimal("7"),
+        Decimal("7"),
+        "股",
+        Decimal("18000"),
+        False,
+    )
+
+    same_day = await _sell(
+        db, user_uid, account_uid, asset_uid, "1", "股", "2000", trade_date=TODAY
+    )
+
+    assert same_day.trade.trade_date == TODAY
+    assert (await _holding(db, asset_uid))[0] == Decimal("6")
+
+
+async def test_buy_merging_into_holding_dated_before_latest_trade_returns_422(
+    db: AsyncSession,
+) -> None:
+    user_uid = await _make_user(db)
+    account_uid = await _make_account(db, user_uid, "10000")
+    bought = await _buy(db, user_uid, account_uid, "0050", "5", "股", "1000", trade_date=TODAY)
+
+    with pytest.raises(AppError) as exc:
+        await _buy(
+            db, user_uid, account_uid, "0050", "5", "股", "1000", trade_date=date(2026, 12, 1)
+        )
+
+    assert exc.value.status_code == 422
+    assert "2026-12-02" in exc.value.detail
+    assert await _balance(db, account_uid) == Decimal("9000")
+    assert (await _holding(db, bought.asset.financial_asset_uid))[0] == Decimal("5")
+
+
+async def test_buy_new_holding_ignores_trades_of_previously_removed_holding(
+    db: AsyncSession,
+) -> None:
+    # 舊持股 12/02 賣光移除；新買入建立新持股，不受舊持股的成交日期限制
+    user_uid = await _make_user(db)
+    account_uid = await _make_account(db, user_uid, "50000")
+    asset_uid = await _make_holding(db, user_uid, "2002", "100", "股", "100", "21000")
+    await _sell(db, user_uid, account_uid, asset_uid, "100", "股", "17000", trade_date=TODAY)
+
+    result = await _buy(
+        db, user_uid, account_uid, "2002", "10", "股", "2000", trade_date=date(2026, 12, 1)
+    )
+
+    assert result.asset.financial_asset_uid != asset_uid
+    assert result.trade.trade_date == date(2026, 12, 1)
+
+
 # ---------------------------------------------------------------- 併發（S130-20）
 
 
@@ -708,5 +778,36 @@ async def test_s130_20_concurrent_sells_on_same_holding_are_serialized() -> None
                 )
             ).scalar_one()
             assert trade_count == 1
+    finally:
+        await _cleanup_committed_user(user_uid)
+
+
+async def test_concurrent_buys_of_new_symbol_create_single_holding() -> None:
+    # 尚未持有的代號沒有持股列可鎖；兩筆同時買入仍只建一筆持股，第二筆合併進去（fixed §6）
+    async with AsyncSessionLocal() as setup:
+        user_uid = await _make_user(setup)
+        account_uid = await _make_account(setup, user_uid, "100000")
+        await setup.commit()
+
+    async def _buy_in_own_session(quantity: str, amount: str) -> TradeResult:
+        async with AsyncSessionLocal() as session:
+            result = await _buy(session, user_uid, account_uid, "2330", quantity, "股", amount)
+            await session.commit()
+            return result
+
+    try:
+        await asyncio.gather(_buy_in_own_session("3", "3000"), _buy_in_own_session("4", "4100"))
+
+        async with AsyncSessionLocal() as check:
+            holdings = [h for h in await _active_holdings(check, user_uid) if h.name == "2330"]
+            assert len(holdings) == 1
+            assert await _holding(check, holdings[0].financial_asset_uid) == (
+                Decimal("7"),
+                Decimal("7"),
+                "股",
+                Decimal("7100"),
+                False,
+            )
+            assert await _balance(check, account_uid) == Decimal("92900")
     finally:
         await _cleanup_committed_user(user_uid)

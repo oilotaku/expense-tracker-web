@@ -3,7 +3,9 @@
 - 買賣以 `trade` 類型交易記在交易清單（金額正數，不算收支），另寫一筆成交紀錄（`asset_trades`），
   帳戶餘額原子加減；每個操作的跨表寫入（持股、交易、帳戶、成交紀錄）在同一個 DB transaction
   （→ BE-038；呼叫端已在 transaction 內時用 savepoint）。
-- 同一持股的買賣與刪除先 `SELECT ... FOR UPDATE` 鎖住持股列再計算，併發結果等同依序執行。
+- 同一持股的買賣與刪除先 `SELECT ... FOR UPDATE` 鎖住持股列再計算，併發結果等同依序執行；買入在
+  查找／建立持股前另取（使用者、類型、名稱）的 advisory lock，尚未持有的新代號也不會建出兩筆。
+- 成交須照日期順序記：合併進既有持股的買入與賣出，成交日期不得早於該持股最近一筆成交（同日可）。
 - 成本用平均成本法（→ `asset_quantity.sell_cost`），賣光時持股軟刪並在成交紀錄標記
   `has_removed_holding`，刪除那筆賣出時把持股恢復。
 - 只能刪該持股最近一筆成交（成交日期、建立時間排序），還原必須能完整回到成交前的數字，
@@ -143,6 +145,7 @@ class AssetTradeService:
 
         async with self._atomic():
             await self._require_twd_account(account_uid, user_uid)
+            await self.trade_repo.lock_symbol(user_uid, asset_type, name)
             asset = await self.asset_repo.find_active_by_name(
                 user_uid, asset_type, name, for_update=True
             )
@@ -158,6 +161,7 @@ class AssetTradeService:
                     created_by=user_uid,
                 )
             else:
+                await self._require_not_before_latest(asset, trade_date)
                 merged_input, merged_unit, merged_base = merged_quantity(
                     asset, asset_type, quantity, unit, base_quantity
                 )
@@ -207,6 +211,7 @@ class AssetTradeService:
             )
             if asset is None:
                 raise NotFoundError(_ASSET_NOT_FOUND)
+            await self._require_not_before_latest(asset, trade_date)
             asset_type = cast(AssetType, asset.asset_type)
             sell_base = _to_base_quantity(asset_type, quantity, unit)
             held_base = asset.base_quantity
@@ -401,6 +406,15 @@ class AssetTradeService:
             raise _unprocessable("金額必須大於 0")
         if trade_date > to_api_tz(self._now()).date():
             raise _unprocessable("成交日期不能晚於今天")
+
+    async def _require_not_before_latest(self, asset: FinancialAsset, trade_date: date) -> None:
+        """成交須照日期順序記（同日可）：「只能刪最近一筆」與平均成本都假設記錄順序 = 時間順序，
+        補記較早的成交會讓兩筆都刪不掉、成本也會用到之後才買入的本金（fixed §5）。"""
+        latest = await self.trade_repo.find_latest_by_financial_asset_uid(asset.financial_asset_uid)
+        if latest is not None and trade_date < latest.trade_date:
+            raise _unprocessable(
+                f"這檔最近一筆成交是 {latest.trade_date.isoformat()}，請先刪除較新的成交再依序補記"
+            )
 
     async def _require_twd_account(self, account_uid: UUID, user_uid: UUID) -> None:
         account = await self.account_repo.find_by_account_uid(account_uid, user_uid)
