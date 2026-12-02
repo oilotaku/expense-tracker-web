@@ -4,8 +4,8 @@
 
 ## §1 — 分次賣出的成本四捨五入方式與 S130-06 情境互相矛盾
 
-- **time**: 2026-12-02T15:00:00+08:00
-- **commit**: `c727679`
+- **time**: 2026-12-02T10:20:15+08:00
+- **commit**: `66951a0`
 - **files**: `backend/app/services/asset_quantity.py`、`docs/Tasks/v1.3.0/propose-v1.3.0.md`
 - **問題**: propose In Scope 寫「成本四捨五入到分」，但依此算法本金 1,000 的 3 股逐股賣出會得 333.33／333.34／333.33（第二筆 666.67 ÷ 2 = 333.335 進位），與使用者確認的 S130-06（333.33／333.33／333.34）不符。
 - **根因**: 寫 propose 預設值時只描述了「成本四捨五入、剩餘本金用減法」，沒有用 S130-06 的實際數字驗算兩條敘述是否一致；情境是後寫的，未回頭對照 In Scope。
@@ -15,8 +15,8 @@
 
 ## §2 — task-001 要求 downgrade 移除新表，與禁止 DROP TABLE 的規則矛盾
 
-- **time**: 2026-12-02T15:00:00+08:00
-- **commit**: `c727679`
+- **time**: 2026-12-02T10:20:15+08:00
+- **commit**: `66951a0`
 - **files**: `backend/alembic/versions/2026_12_02_1500-add_asset_trades.py`
 - **問題**: task-001 寫「downgrade 還原約束並移除新表」，但規則禁止任何 migration 使用 `DROP TABLE`。
 - **根因**: 拆 task 時以「round-trip 需要可逆」為前提寫 downgrade，沒有對照 SQL 安全規則；v1.2.0 只加欄位，沒有碰到建表的情況。
@@ -26,8 +26,8 @@
 
 ## §3 — 成交紀錄的布林欄位名稱改為 has_removed_holding
 
-- **time**: 2026-12-02T15:00:00+08:00
-- **commit**: `c727679`
+- **time**: 2026-12-02T10:20:15+08:00
+- **commit**: `66951a0`
 - **files**: `backend/app/models/asset_trade.py`、`docs/Tasks/v1.3.0/tasks/task-004-legacy-trade-conversion-backend.md`
 - **問題**: task-001／task-004 寫欄位名 `removed_holding`，不符布林欄位命名規則。
 - **根因**: 拆 task 時直接用自然語言意思命名，沒有對照資料庫命名規則。
@@ -37,8 +37,8 @@
 
 ## §4 — task-002 的 affected_files 漏標 repository，worker 停手
 
-- **time**: 2026-12-02T15:40:00+08:00
-- **commit**: `79d6e4c`（補規格）、`d79ce6f`（task-002 實作）
+- **time**: 2026-12-02T10:21:35+08:00
+- **commit**: `ea27f63`（補規格）、`12a5ed1`（task-002 實作）
 - **files**: `docs/Tasks/v1.3.0/tasks/task-002-asset-trades-api-backend.md`
 - **問題**: task-002 要做成交清單、已實現損益合計與 `deletable`，但 task-001 的 repository 沒有對應查詢，而 task-002 的 affected_files 只有 API、schema 與測試，worker 依 CORE-140 標 blocked。
 - **根因**: 拆解時把「資料查詢」默認歸在 task-001，但 task-001 的目標只列了 buy／sell／delete，沒列清單與彙總查詢；拆 task 時沒有逐一對照每個 endpoint 需要的 repository 方法落在哪個 task。
@@ -48,8 +48,8 @@
 
 ## §5 — 「只能刪最近一筆」在補記較早成交時可能卡死
 
-- **time**: 2026-12-02T16:00:00+08:00
-- **commit**: `57a78f3`
+- **time**: 2026-12-02T10:22:46+08:00
+- **commit**: `7ce61d7`
 - **files**: `backend/app/services/asset_trade_service.py`、`docs/Tasks/v1.3.0/propose-v1.3.0.md`
 - **問題**: task-001 worker 回報：持有 10 股，今天買 5 股，之後補記昨天賣出 10 股；最近一筆是今天的買入，刪除後持股歸零被移除，剩下的賣出因「持股已刪除」回 409，兩筆都無法再刪。另外補記的賣出會用到含之後買入的本金算成本。
 - **根因**: propose 定了「只能刪最近一筆」與「平均成本依目前本金」，但沒有規定成交必須照時間順序記錄；兩條規則都隱含「記錄順序 = 時間順序」的前提，寫規格與盲點掃描時都沒寫出來。
@@ -59,8 +59,8 @@
 
 ## §6 — 同時買入尚未持有的新代號可能建出兩筆持股
 
-- **time**: 2026-12-02T16:00:00+08:00
-- **commit**: `57a78f3`
+- **time**: 2026-12-02T10:22:46+08:00
+- **commit**: `7ce61d7`
 - **files**: `backend/app/services/asset_trade_service.py`
 - **問題**: task-001 只在既有持股列上 `FOR UPDATE`；新代號還沒有持股列可鎖，兩個請求同時買入會各建一筆。
 - **根因**: 併發設計只考慮「同一持股列」，沒考慮「同一持股尚未存在」的情況；對外承諾的「同一持股」沒定義到建立前。
@@ -70,8 +70,8 @@
 
 ## §7 — 週期規則的請求 schema 接受「轉帳」類型，產生時會違反交易約束（既存自 v1.0.0）
 
-- **time**: 2026-12-02T16:50:00+08:00
-- **commit**: `6bccb8e`
+- **time**: 2026-12-02T10:46:32+08:00
+- **commit**: `15b3c2e`
 - **files**: `backend/app/schemas/recurring_rule.py`
 - **問題**: task-003 要讓週期規則拒絕 `trade`，worker 發現請求 schema 的 `transaction_type` 是完整的 `TransactionType`，連 `transfer` 也能建；但 `recurring_service` 沒有轉帳的產生邏輯，到期時會建出分類非空、無轉帳群組的 `transfer` 列，違反 `ck_transactions_transfer_shape` 而失敗。
 - **根因**: 2026-09-04 建立週期規則時 schema 直接沿用 `TransactionType` 列舉，沒有依「規則只產生收支」收窄；網頁與 iOS 的規則表單都只提供收入／支出，所以一直沒被觸發。新增 `trade` 時才因要逐一檢查交易類型而暴露。
@@ -81,7 +81,7 @@
 
 ## §8 — 網頁已實現損益固定用收支色，和同頁未實現損益的漲跌配色相反
 
-- **time**: 2026-12-02T19:30:00+08:00
+- **time**: 2026-12-02T11:34:33+08:00
 - **commit**: 見本節所在 commit
 - **files**: `frontend/src/components/assets/RealizedGainsSection.tsx`、`frontend/src/components/assets/RealizedGainsSection.test.tsx`
 - **問題**: 已實現損益區的正負色寫死為收支色（賺綠賠紅）；同一頁的未實現漲跌幅與 iOS 的漲跌徽章都依「漲跌配色偏好」（預設紅漲綠跌，台股慣例），預設設定下同一頁兩種損益顏色相反，網頁與 iOS 也不一致。task-010 worker 回報時發現。
@@ -92,7 +92,7 @@
 
 ## §9 — 文件與測試寫入真實財務資料與帳號識別字（harness-scan AD-021）
 
-- **time**: 2026-12-02T21:30:00+08:00
+- **time**: 2026-12-02T13:40:00+08:00
 - **commit**: 見本節所在 commit（文件與測試的替換以改寫本分支未推送歷史完成，沒有獨立 commit）
 - **files**: `docs/Tasks/v1.3.0/`（propose、tasks、task-001/002/004/005/006/008/010）、`backend/tests/{api/test_asset_trades,scripts/test_convert_legacy_trades,services/test_asset_trade_service}.py`、`frontend/e2e/asset-trades.spec.ts`、`frontend/src/{app/assets/page,components/assets/RealizedGainsSection,components/assets/TradeFormDialog,components/assets/TradeHistoryList,lib/api/assetTradesApi}.test.*`、`ios/Tests/LogicTests/{TradeInputTests,TransactionKindTests}.swift`、`ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`docs/Tasks/v1.1.0/tasks/task-038-user-last-login-tracking.md`
 - **問題**: repo 為公開，本版 propose、tasks、測試資料用了正式庫的登入帳號、另一位使用者的帳號與持股、真實持股名稱與代號、真實成交金額與損益、銀行帳戶名稱；main 既有 v1.1.0 task-038 也寫了另一位使用者的信箱（2026-09-11 起已公開）。
