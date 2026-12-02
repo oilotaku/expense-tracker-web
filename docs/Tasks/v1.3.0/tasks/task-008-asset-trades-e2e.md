@@ -1,7 +1,7 @@
 ---
 id: task-008
 title: 買賣流程 e2e（route mock，不碰 DB）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-006, task-007]
 affected_files:
@@ -25,3 +25,8 @@ e2e 指令與瀏覽器環境同既有 e2e workflow；本機在容器內執行。
 
 - rules/10-frontend/00-overview.md
 - rules/50-ci-cd/01-frontend-jobs.md
+
+## 規格補充（2026-12-02，orchestrator）
+
+- 本機沒有在跑的前端服務（`playwright.config.ts` 不含 `webServer`，禁宿主機 `next dev`；起臨時服務需使用者同意），比照 v1.2.0 task-006：本 task 只要求 spec 寫好且能被 Playwright 解析，**實跑移到收口**（部署後以 `E2E_BASE_URL` 指向正式站執行；全部 API 走 route mock，不寫入正式庫）。
+- 本機驗收改為：`npx playwright test e2e/asset-trades.spec.ts --list` 列出全部測試名稱（含情境編號）且無錯誤；`npm run lint && npm run typecheck` 全綠。原 Acceptance 第 1 條改標「待部署後實跑」。
