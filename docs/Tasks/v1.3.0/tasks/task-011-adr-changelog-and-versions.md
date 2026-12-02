@@ -1,7 +1,7 @@
 ---
 id: task-011
 title: ADR-0009、CHANGELOG 與版號
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-001, task-002, task-003, task-004, task-005, task-006, task-007, task-008, task-009, task-010, task-012]
 affected_files:
