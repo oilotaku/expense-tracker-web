@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 舊股票收支轉成買賣的轉換工具（後端）
-status: in_progress
+status: done
 parallel: true
 depends_on: [task-001]
 affected_files:
@@ -24,9 +24,9 @@ rules: [rules/20-backend/03-async-and-tx.md, rules/20-backend/05-exceptions-and-
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/scripts/test_convert_legacy_trades.py` 全綠，測試名稱含情境編號：S130-24（建立 9/9 中鋼支出 21,000、12/02 鴻海收入 30,000 與中鋼收入 17,000，持股皆已軟刪且本金 36,000／21,000 → `--apply` 後三筆都是 `trade`、帳戶餘額不變、12 月收入少 47,000、損益 −6,000 與 −4,000）、S130-25（再跑一次 → 全部標「已轉換」、筆數與數字不變）
-- [ ] 另含：dry-run 不寫入任何資料；對照檔有一筆類型不符 → 整批不寫並回非 0 結束碼
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/scripts/test_convert_legacy_trades.py` 全綠，測試名稱含情境編號：S130-24（建立 9/9 中鋼支出 21,000、12/02 鴻海收入 30,000 與中鋼收入 17,000，持股皆已軟刪且本金 36,000／21,000 → `--apply` 後三筆都是 `trade`、帳戶餘額不變、12 月收入少 47,000、損益 −6,000 與 −4,000）、S130-25（再跑一次 → 全部標「已轉換」、筆數與數字不變）
+- [x] 另含：dry-run 不寫入任何資料；對照檔有一筆類型不符 → 整批不寫並回非 0 結束碼
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 
