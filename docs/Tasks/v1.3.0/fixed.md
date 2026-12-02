@@ -38,7 +38,7 @@
 ## §4 — task-002 的 affected_files 漏標 repository，worker 停手
 
 - **time**: 2026-12-02T15:40:00+08:00
-- **commit**: pending
+- **commit**: `79d6e4c`（補規格）、`d79ce6f`（task-002 實作）
 - **files**: `docs/Tasks/v1.3.0/tasks/task-002-asset-trades-api-backend.md`
 - **問題**: task-002 要做成交清單、已實現損益合計與 `deletable`，但 task-001 的 repository 沒有對應查詢，而 task-002 的 affected_files 只有 API、schema 與測試，worker 依 CORE-140 標 blocked。
 - **根因**: 拆解時把「資料查詢」默認歸在 task-001，但 task-001 的目標只列了 buy／sell／delete，沒列清單與彙總查詢；拆 task 時沒有逐一對照每個 endpoint 需要的 repository 方法落在哪個 task。
@@ -49,7 +49,7 @@
 ## §5 — 「只能刪最近一筆」在補記較早成交時可能卡死
 
 - **time**: 2026-12-02T16:00:00+08:00
-- **commit**: pending
+- **commit**: `57a78f3`
 - **files**: `backend/app/services/asset_trade_service.py`、`docs/Tasks/v1.3.0/propose-v1.3.0.md`
 - **問題**: task-001 worker 回報：持有 10 股，今天買 5 股，之後補記昨天賣出 10 股；最近一筆是今天的買入，刪除後持股歸零被移除，剩下的賣出因「持股已刪除」回 409，兩筆都無法再刪。另外補記的賣出會用到含之後買入的本金算成本。
 - **根因**: propose 定了「只能刪最近一筆」與「平均成本依目前本金」，但沒有規定成交必須照時間順序記錄；兩條規則都隱含「記錄順序 = 時間順序」的前提，寫規格與盲點掃描時都沒寫出來。
@@ -60,7 +60,7 @@
 ## §6 — 同時買入尚未持有的新代號可能建出兩筆持股
 
 - **time**: 2026-12-02T16:00:00+08:00
-- **commit**: pending
+- **commit**: `57a78f3`
 - **files**: `backend/app/services/asset_trade_service.py`
 - **問題**: task-001 只在既有持股列上 `FOR UPDATE`；新代號還沒有持股列可鎖，兩個請求同時買入會各建一筆。
 - **根因**: 併發設計只考慮「同一持股列」，沒考慮「同一持股尚未存在」的情況；對外承諾的「同一持股」沒定義到建立前。

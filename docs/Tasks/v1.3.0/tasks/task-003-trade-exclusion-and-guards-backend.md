@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: [task-001]
 affected_files:
