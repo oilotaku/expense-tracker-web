@@ -10,7 +10,7 @@ struct TransactionFormView: View {
     @Environment(\.dismiss) private var dismiss
     let mode: Mode
 
-    @State private var type: TransactionType = .expense
+    @State private var type: TransactionKind = .expense
     @State private var date = Date()
     @State private var expression = ""
     @State private var categoryUID: UUID?
@@ -53,7 +53,7 @@ struct TransactionFormView: View {
                 VStack(spacing: 14) {
                     if editing?.transaction_type != .transfer {
                         Picker("類型", selection: $type) {
-                            ForEach(isEdit ? [TransactionType.expense, .income] : TransactionType.allCases) {
+                            ForEach(isEdit ? [TransactionKind.expense, .income] : TransactionKind.writable) {
                                 Text($0.label).tag($0)
                             }
                         }
@@ -227,7 +227,7 @@ struct TransactionFormView: View {
             case let .transfer(b): try await APIClient.shared.postVoid("/transactions/transfer", b)
             }
             return false
-        } catch let e as APIError where OfflineQueuePolicy.shouldQueue(.apiError(status: e.status, notSent: e.notSent)) {
+        } catch let e as APIError where payload.isQueueable && OfflineQueuePolicy.shouldQueue(.apiError(status: e.status, notSent: e.notSent)) {
             state.enqueue(payload)
             return true
         }
@@ -235,6 +235,8 @@ struct TransactionFormView: View {
 
     private func save(again: Bool) async {
         toast = nil
+        // the list never opens trade / unknown rows here; this keeps them from being sent if one slips through
+        guard type.isWritable else { error = "這筆交易不能在這裡編輯"; return }
         guard let amount else { error = expression.isEmpty ? "請輸入金額" : "金額需大於 0"; return }
         guard let accountUID else { error = "請選擇帳戶"; return }
         let day = DateCoding.startOfDay(date)

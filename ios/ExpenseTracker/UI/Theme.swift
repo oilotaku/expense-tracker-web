@@ -82,11 +82,13 @@ enum Theme {
     /// Rank-based chart color that brightens in dark mode like the web app.
     static func chartColor(_ rank: Int) -> Color { chartColors[rank % chartColors.count] }
 
-    static func amountColor(_ type: TransactionType) -> Color {
+    /// Trades only move money between an account and holdings and stay out of income/expense, so they
+    /// read neutral like transfers; the sign shows the direction.
+    static func amountColor(_ type: TransactionKind) -> Color {
         switch type {
         case .income: income
         case .expense: expense
-        case .transfer: textSecondary
+        case .transfer, .trade, .unknown: textSecondary
         }
     }
 }

@@ -110,7 +110,7 @@ struct RecurringFormView: View {
     var liability: Liability? = nil
     let onSaved: () async -> Void
 
-    @State private var type: TransactionType = .expense
+    @State private var type: TransactionKind = .expense
     @State private var categoryUID: UUID?
     @State private var accountUID: UUID?
     @State private var description = ""
@@ -128,8 +128,8 @@ struct RecurringFormView: View {
                 Section {
                     if liability == nil {
                         Picker("類型", selection: $type) {
-                            Text("支出").tag(TransactionType.expense)
-                            Text("收入").tag(TransactionType.income)
+                            Text("支出").tag(TransactionKind.expense)
+                            Text("收入").tag(TransactionKind.income)
                         }
                         .pickerStyle(.segmented)
                         TextField("描述", text: $description)

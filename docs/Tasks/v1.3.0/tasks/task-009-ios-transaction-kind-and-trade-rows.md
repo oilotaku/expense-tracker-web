@@ -1,7 +1,7 @@
 ---
 id: task-009
 title: iOS 交易類型容錯解碼與交易清單顯示買賣列
-status: pending
+status: done
 parallel: true
 depends_on: [task-003]
 affected_files:
@@ -26,10 +26,10 @@ rules: [rules/00-core/00-overview.md, rules/50-ci-cd/00-overview.md]
 
 ## Acceptance
 
-- [ ] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，測試名稱含情境編號：S130-22（交易陣列中混一筆 `"transaction_type":"dividend"` → 整個陣列解碼成功、該筆為 `unknown("dividend")`、其餘筆正常）；另含 `trade` 帶摘要與不帶摘要兩種 JSON 都能解碼
-- [ ] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
-- [ ] `git status --porcelain ios` 在跑完 `swift test` 後只有本 task 的檔案變動（`.build/` 已忽略）
-- [ ] App 能否編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）
+- [x] `docker run --rm -v "$PWD/ios:/pkg" -w /pkg swift:6.1-noble swift test` 全綠，測試名稱含情境編號：S130-22（交易陣列中混一筆 `"transaction_type":"dividend"` → 整個陣列解碼成功、該筆為 `unknown("dividend")`、其餘筆正常）；另含 `trade` 帶摘要與不帶摘要兩種 JSON 都能解碼
+- [x] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
+- [x] `git status --porcelain ios` 在跑完 `swift test` 後只有本 task 的檔案變動（`.build/` 已忽略）
+- [ ] App 能否編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）——待推送
 
 ## 必讀檔（Just-in-time）
 
