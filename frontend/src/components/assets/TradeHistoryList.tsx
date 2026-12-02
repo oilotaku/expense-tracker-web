@@ -40,7 +40,7 @@ export function TradeHistoryList(): ReactNode {
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   async function handleConfirm(): Promise<void> {
-    if (pending === null) return
+    if (pending === null || isDeleting) return
     setDeleteError(null)
     try {
       await deleteTrade(pending.asset_trade_uid).unwrap()
@@ -112,6 +112,7 @@ export function TradeHistoryList(): ReactNode {
         description="會還原持股、帳戶餘額與對應的交易紀錄，只能刪除該持股最近一筆成交"
         confirmLabel={isDeleting ? '刪除中…' : '刪除'}
         destructive
+        confirming={isDeleting}
         onConfirm={handleConfirm}
         onCancel={() => setPending(null)}
       />

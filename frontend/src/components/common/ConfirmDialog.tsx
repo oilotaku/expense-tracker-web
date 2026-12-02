@@ -10,6 +10,8 @@ export interface ConfirmDialogProps {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  /** 確認動作進行中：兩個按鈕停用、ESC／遮罩不關閉，避免重複送出（R-FE-006） */
+  confirming?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -25,6 +27,7 @@ export function ConfirmDialog({
   confirmLabel = '確認',
   cancelLabel = '取消',
   destructive = false,
+  confirming = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps): ReactNode {
@@ -32,7 +35,7 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onCancel()
+        if (!next && !confirming) onCancel()
       }}
       title={title}
       description={description}
@@ -41,14 +44,16 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[44px] min-w-[44px] rounded-md border border-border px-4 text-text-secondary md:min-h-8"
+          disabled={confirming}
+          className="min-h-[44px] min-w-[44px] rounded-md border border-border px-4 text-text-secondary disabled:opacity-60 md:min-h-8"
         >
           {cancelLabel}
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className={`min-h-[44px] min-w-[44px] rounded-md px-4 text-text-inverse md:min-h-8 ${
+          disabled={confirming}
+          className={`min-h-[44px] min-w-[44px] rounded-md px-4 text-text-inverse disabled:opacity-60 md:min-h-8 ${
             destructive ? 'bg-danger-500' : 'bg-primary-600'
           }`}
         >

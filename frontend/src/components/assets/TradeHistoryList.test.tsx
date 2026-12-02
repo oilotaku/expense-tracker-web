@@ -112,6 +112,36 @@ describe('TradeHistoryList', () => {
     await waitFor(() => expect(screen.queryByText(/賣出/)).not.toBeInTheDocument())
   })
 
+  it('S130-15 刪除中確認鈕停用：連點只送一次 DELETE，不會誤顯示刪除失敗（R-FE-006）', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete(`${BASE}/asset-trades/:uid`, async ({ params }) => {
+        deleted.push(String(params.uid))
+        await gate
+        tradeItems = tradeItems.filter((t) => t.asset_trade_uid !== params.uid)
+        return ok(null)
+      }),
+    )
+    renderList()
+    fireEvent.click(await screen.findByRole('button', { name: '刪除 2026-12-01 鴻海 賣出' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '刪除' }))
+    })
+    const busy = await screen.findByRole('button', { name: '刪除中…' })
+    expect(busy).toBeDisabled()
+    expect(screen.getByRole('button', { name: '取消' })).toBeDisabled()
+    await act(async () => {
+      fireEvent.click(busy)
+    })
+    release()
+    await waitFor(() => expect(screen.queryByText(/賣出/)).not.toBeInTheDocument())
+    expect(deleted).toEqual(['t2'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('S130-16 非最近一筆沒有刪除按鈕；後端回 409 時顯示「請先刪除這檔較新的成交」', async () => {
     server.use(
       http.delete(`${BASE}/asset-trades/:uid`, () =>

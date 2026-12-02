@@ -133,3 +133,14 @@
 - **修正**: 原因含「最近一筆／較新／後面的買賣」才加前綴；其他非空原因照後端原文；沒有原因時顯示固定提示。補 it.each 兩條（同代號已有持股、帳戶已刪除），S130-16 原測試不變。
 - **rule**: NONE
 - **後續**: 無。
+
+## §13 — 刪除確認對話框在刪除中仍可再按，連點會誤顯示刪除失敗（harness-scan R-FE-006）
+
+- **time**: 2026-12-02T13:57:00+08:00
+- **commit**: 見本節所在 commit
+- **files**: `frontend/src/components/common/ConfirmDialog.tsx`、`frontend/src/components/common/ConfirmDialog.test.tsx`、`frontend/src/components/assets/TradeHistoryList.tsx`、`frontend/src/components/assets/TradeHistoryList.test.tsx`、`frontend/src/app/assets/page.tsx`
+- **問題**: 刪除成交、刪除持股的確認鈕在刪除中只把文字改成「刪除中…」，仍可點擊；連點兩下會送出兩次 DELETE，第二次對已刪的成交回 404，畫面在刪除成功後顯示「刪除失敗，請稍後再試」。
+- **根因**: 共用 `ConfirmDialog` 沒有「進行中」狀態，呼叫端只能改文字。
+- **修正**: `ConfirmDialog` 加 `confirming` prop：確認與取消鈕停用、ESC／遮罩不關閉；刪除成交與刪除持股傳入 mutation 的 `isLoading`，兩個 handler 開頭再擋一次。測試：ConfirmDialog 停用時不觸發回呼；TradeHistoryList 刪除中連點只送一次 DELETE、不出現錯誤。
+- **rule**: NONE
+- **後續**: 其他既有使用處（帳戶、分類、預算、週期規則、負債、交易清單、後台、圖示）未改，同樣問題存在但不在本版範圍。

@@ -787,7 +787,7 @@ function FinancialAssetList(): ReactNode {
   const [deleteFinancialAsset, { isLoading: isDeleting }] = useDeleteFinancialAssetMutation()
 
   async function handleConfirmDelete(): Promise<void> {
-    if (pendingDelete === null) return
+    if (pendingDelete === null || isDeleting) return
     try {
       await deleteFinancialAsset(pendingDelete.financial_asset_uid).unwrap()
     } catch {
@@ -841,6 +841,7 @@ function FinancialAssetList(): ReactNode {
         description="成交紀錄與已實現損益會保留"
         confirmLabel={isDeleting ? '刪除中…' : '刪除'}
         destructive
+        confirming={isDeleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
