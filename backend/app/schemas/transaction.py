@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import Field, field_serializer, model_validator
 from pydantic.functional_validators import AfterValidator
 
+from app.models.asset_trade import AssetTradeSide
 from app.models.transaction import TransactionType, TransferDirection
 from app.schemas.base import ApiInput, ApiSchema
 
@@ -102,6 +103,21 @@ class TransactionListFilter(ApiInput):
     offset: int = Field(default=0, ge=0)
 
 
+class TradeSummary(ApiSchema):
+    """`trade` 列對應的成交摘要（持股名稱與類型來自成交當下的持股，含已軟刪）。"""
+
+    asset_trade_uid: UUID
+    side: AssetTradeSide
+    asset_name: str
+    asset_type: str
+    input_quantity: Decimal
+    input_unit: str
+
+    @field_serializer("input_quantity", when_used="json")
+    def _quantity_to_str(self, v: Decimal) -> str:
+        return str(v)
+
+
 class TransactionResponse(ApiSchema):
     transaction_uid: UUID
     account_uid: UUID
@@ -119,6 +135,8 @@ class TransactionResponse(ApiSchema):
     # 「這一列」的對方帳戶 uid（OUT 列填目標帳戶、IN 列填來源帳戶），讓前端不用額外打 API
     # 就能顯示「A 帳戶 → B 帳戶」（→ TransactionList.tsx 既有的 accountNameByUid 查表）。
     transfer_counterpart_account_uid: UUID | None = None
+    # 只有買賣列（transaction_type == trade）才有值；買賣只能到資產頁（/asset-trades）異動。
+    trade: TradeSummary | None = None
 
     @field_serializer("amount", when_used="json")
     def _amount_to_str(self, v: Decimal) -> str:

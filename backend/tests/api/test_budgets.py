@@ -1,13 +1,16 @@
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_pricing_service
 from app.clients.metal_price_client import ExchangeRateTimeoutError
 from app.main import app
+from app.services.asset_trade_service import AssetTradeService
 
 _PASSWORD = "correct horse battery"
 _TAIPEI = ZoneInfo("Asia/Taipei")
@@ -361,3 +364,46 @@ async def test_budget_summary_exchange_rate_unavailable_returns_424(
 
     res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
     assert res.status_code == 424
+
+
+async def test_s130_09_budget_spent_amount_unaffected_by_trades(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "budget-s130-09@example.com")
+    account_uid = await _create_account(client)
+    me = await client.get("/api/v1/auth/me")
+    user_uid = UUID(me.json()["data"]["user_uid"])
+    stock_res = await client.post(
+        "/api/v1/categories", json={"name": "股票", "color": "#E8834B", "icon": "bell"}
+    )
+    stock_uid = stock_res.json()["data"]["category_uid"]
+    budget_uid = await _create_budget(client, stock_uid, "monthly", "5000.00")
+    now = _taipei_now()
+    await _create_expense(client, account_uid, stock_uid, now, "300.00")
+
+    service = AssetTradeService(db)
+    bought = await service.buy(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        asset_type="stock",
+        name="2330",
+        quantity=Decimal("10"),
+        unit="股",
+        amount=Decimal("10000.00"),
+        trade_date=now.date(),
+    )
+    await service.sell(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        financial_asset_uid=bought.asset.financial_asset_uid,
+        quantity=Decimal("5"),
+        unit="股",
+        amount=Decimal("8000.00"),
+        trade_date=now.date(),
+    )
+
+    res = await client.get(f"/api/v1/budgets/{budget_uid}/summary")
+    assert res.status_code == 200
+    body = res.json()["data"]
+    assert body["spent_amount"] == "300.00"
+    assert body["remaining_amount"] == "4700.00"

@@ -4,6 +4,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, field_serializer
@@ -11,6 +12,9 @@ from pydantic import Field, field_serializer
 from app.models.recurring_rule import RecurringIntervalUnit
 from app.models.transaction import TransactionType
 from app.schemas.base import ApiInput, ApiSchema
+
+# 週期規則只能產生收入或支出；轉帳、買賣（trade）有各自的入口，傳入即 422。
+_RecurringType = Literal[TransactionType.INCOME, TransactionType.EXPENSE]
 
 
 class RecurringRuleCreateRequest(ApiInput):
@@ -20,7 +24,7 @@ class RecurringRuleCreateRequest(ApiInput):
     )
     description: str = Field(max_length=255)
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
-    transaction_type: TransactionType
+    transaction_type: _RecurringType
     payment_method: str = Field(default="", max_length=50)
     interval_unit: RecurringIntervalUnit = Field(
         default=RecurringIntervalUnit.MONTH, description="週期單位：week/month/year"
@@ -37,7 +41,7 @@ class RecurringRuleUpdateRequest(ApiInput):
     category_uid: UUID | None = None
     description: str | None = Field(default=None, max_length=255)
     amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
-    transaction_type: TransactionType | None = None
+    transaction_type: _RecurringType | None = None
     payment_method: str | None = Field(default=None, max_length=50)
     interval_unit: RecurringIntervalUnit | None = Field(
         default=None, description="週期單位：week/month/year"

@@ -1,11 +1,14 @@
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from uuid import UUID
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_pricing_service
 from app.main import app
+from app.services.asset_trade_service import AssetTradeService
 
 _PASSWORD = "correct horse battery"
 
@@ -1056,3 +1059,125 @@ async def test_list_filtered_by_account_uid_returns_only_that_side_of_transfer(
     assert account_a_items[0]["transfer_direction"] == "out"
     assert account_b_items[0]["account_uid"] == account_b_uid
     assert account_b_items[0]["transfer_direction"] == "in"
+
+
+async def _make_buy_and_sell(
+    client: AsyncClient, db: AsyncSession, account_uid: str
+) -> tuple[str, str]:
+    """經 `AssetTradeService` 建一買一賣，回傳 (買入交易 uid, 賣出交易 uid)。"""
+    me = await client.get("/api/v1/auth/me")
+    user_uid = UUID(me.json()["data"]["user_uid"])
+    service = AssetTradeService(db, now=lambda: datetime(2026, 2, 1, 4, 0, tzinfo=UTC))
+    bought = await service.buy(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        asset_type="stock",
+        name="2330",
+        quantity=Decimal("10"),
+        unit="股",
+        amount=Decimal("10000.00"),
+        trade_date=date(2026, 1, 12),
+    )
+    sold = await service.sell(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        financial_asset_uid=bought.asset.financial_asset_uid,
+        quantity=Decimal("10"),
+        unit="股",
+        amount=Decimal("8000.00"),
+        trade_date=date(2026, 1, 13),
+    )
+    return str(bought.trade.transaction_uid), str(sold.trade.transaction_uid)
+
+
+async def test_s130_10_list_returns_trade_summary_and_filter_by_trade(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "tx-s130-10@example.com")
+    account_uid = await _create_account(client)
+    categories = await _list_category_uids(client)
+    await _create_list_transaction(
+        client,
+        account_uid=account_uid,
+        category_uid=categories["餐飲"],
+        transaction_date="2026-01-10T12:00:00+08:00",
+        transaction_type="expense",
+        description="午餐",
+    )
+    buy_tx, sell_tx = await _make_buy_and_sell(client, db, account_uid)
+
+    all_res = await client.get("/api/v1/transactions")
+    trade_res = await client.get("/api/v1/transactions", params={"transaction_type": "trade"})
+
+    assert trade_res.status_code == 200
+    data = trade_res.json()["data"]
+    assert data["total"] == 2
+    by_uid = {item["transaction_uid"]: item for item in data["items"]}
+    assert set(by_uid) == {buy_tx, sell_tx}
+    buy_item, sell_item = by_uid[buy_tx], by_uid[sell_tx]
+    assert buy_item["transaction_type"] == "trade"
+    assert buy_item["category_uid"] is None
+    assert buy_item["trade"]["side"] == "buy"
+    assert buy_item["trade"]["asset_name"] == "2330"
+    assert buy_item["trade"]["asset_type"] == "stock"
+    assert buy_item["trade"]["input_quantity"] == "10.0000"
+    assert buy_item["trade"]["input_unit"] == "股"
+    assert buy_item["trade"]["asset_trade_uid"]
+    assert sell_item["trade"]["side"] == "sell"
+    # 賣光的持股已軟刪，摘要仍帶得出名稱
+    assert sell_item["trade"]["asset_name"] == "2330"
+    non_trade = [i for i in all_res.json()["data"]["items"] if i["transaction_type"] != "trade"]
+    assert len(non_trade) == 1
+    assert non_trade[0]["trade"] is None
+
+    detail = await client.get(f"/api/v1/transactions/{buy_tx}")
+    assert detail.json()["data"]["trade"]["side"] == "buy"
+
+
+async def test_s130_11_patch_and_delete_trade_row_return_409_and_data_unchanged(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "tx-s130-11@example.com")
+    account_uid = await _create_account(client)
+    buy_tx, _ = await _make_buy_and_sell(client, db, account_uid)
+    balance_before = await _account_balance(client, account_uid)
+
+    patch_res = await client.patch(f"/api/v1/transactions/{buy_tx}", json={"description": "改名"})
+    delete_res = await client.delete(f"/api/v1/transactions/{buy_tx}")
+
+    assert patch_res.status_code == 409
+    assert delete_res.status_code == 409
+    assert "資產頁" in patch_res.json()["detail"]
+    assert "資產頁" in delete_res.json()["detail"]
+    after = await client.get(f"/api/v1/transactions/{buy_tx}")
+    assert after.status_code == 200
+    assert after.json()["data"]["description"] != "改名"
+    assert await _account_balance(client, account_uid) == balance_before
+
+
+async def test_s130_11_create_or_patch_to_trade_type_returns_422(client: AsyncClient) -> None:
+    await _register_and_login(client, "tx-s130-11b@example.com")
+    account_uid = await _create_account(client)
+    categories = await _list_category_uids(client)
+    body = {
+        "account_uid": account_uid,
+        "category_uid": categories["餐飲"],
+        "transaction_date": "2026-01-10T12:00:00+08:00",
+        "description": "午餐",
+        "amount": "10.00",
+        "transaction_type": "expense",
+        "payment_method": "現金",
+    }
+    created = await client.post("/api/v1/transactions", json=body)
+    assert created.status_code == 201
+
+    create_trade = await client.post(
+        "/api/v1/transactions", json={**body, "transaction_type": "trade"}
+    )
+    patch_trade = await client.patch(
+        f"/api/v1/transactions/{created.json()['data']['transaction_uid']}",
+        json={"transaction_type": "trade"},
+    )
+
+    assert create_trade.status_code == 422
+    assert patch_trade.status_code == 422

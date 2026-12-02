@@ -493,6 +493,91 @@ describe('TransactionList', () => {
     })
   })
 
+  describe('買賣列（task-007）', () => {
+    function tradeRow(uid: string, side: 'buy' | 'sell', amount: string, quantity: string): TransactionResponse {
+      return {
+        transaction_uid: uid,
+        account_uid: 'a1',
+        category_uid: null,
+        transaction_date: '2026-08-27T10:00:00+08:00',
+        description: '',
+        amount,
+        transaction_type: 'trade',
+        payment_method: '',
+        tags: [],
+        transfer_group_uid: null,
+        transfer_direction: null,
+        transfer_counterpart_account_uid: null,
+        trade: {
+          asset_trade_uid: `at-${uid}`,
+          side,
+          asset_name: '2330',
+          asset_type: 'stock',
+          input_quantity: quantity,
+          input_unit: '股',
+        },
+      }
+    }
+
+    function mobileList(container: HTMLElement): HTMLElement {
+      const list = container.querySelector<HTMLElement>('div.lg\\:hidden')
+      if (!list) throw new Error('找不到行動卡片清單')
+      return list
+    }
+
+    beforeEach(() => {
+      useListTransactionsQuery.mockReturnValue({
+        data: {
+          items: [
+            tradeRow('t-buy', 'buy', '102145.00', '100.0000'),
+            tradeRow('t-sell', 'sell', '49000.00', '49.9500'),
+          ],
+          total: 2,
+        },
+        isLoading: false,
+        error: undefined,
+      })
+    })
+
+    it('S130-10 一買一賣：顯示「買入 2330 100 股」金額 -102,145、「賣出 2330 49.95 股」金額 +49,000（數量去尾 0）', () => {
+      const { container } = render(<TransactionList />)
+      const table = within(screen.getByRole('table'))
+      expect(table.getByText('買入 2330 100 股')).toBeInTheDocument()
+      expect(table.getByText('賣出 2330 49.95 股')).toBeInTheDocument()
+      expect(table.getByText('-102,145 TWD')).toBeInTheDocument()
+      expect(table.getByText('+49,000 TWD')).toBeInTheDocument()
+
+      const list = within(mobileList(container))
+      expect(list.getByText('-102,145')).toBeInTheDocument()
+      expect(list.getByText('+49,000')).toBeInTheDocument()
+      expect(list.getByText('買入 2330 100 股')).toBeInTheDocument()
+      expect(list.getByRole('link', { name: /買入 2330 100 股 -102,145/ })).toHaveAttribute('href', '/assets')
+      expect(list.getByRole('link', { name: /賣出 2330 49.95 股 \+49,000/ })).toHaveAttribute('href', '/assets')
+    })
+
+    it('S130-10 類型篩選有「買賣」，選了送出 transaction_type=trade', () => {
+      render(<TransactionList />)
+      const select = screen.getByLabelText('類型')
+      expect(within(select).getByRole('option', { name: '買賣' })).toHaveValue('trade')
+      fireEvent.change(select, { target: { value: 'trade' } })
+      expect(useListTransactionsQuery.mock.calls.at(-1)?.[0]).toMatchObject({ transaction_type: 'trade' })
+    })
+
+    it('S130-11 trade 列沒有編輯與刪除按鈕，有「在資產頁管理」連結指向 /assets', () => {
+      const { container } = render(<TransactionList />)
+      const table = within(screen.getByRole('table'))
+      expect(table.queryByRole('button', { name: '編輯' })).not.toBeInTheDocument()
+      expect(table.queryByRole('button', { name: '刪除' })).not.toBeInTheDocument()
+      const links = table.getAllByRole('link', { name: '在資產頁管理' })
+      expect(links).toHaveLength(2)
+      expect(links[0]).toHaveAttribute('href', '/assets')
+
+      const list = within(mobileList(container))
+      expect(list.queryAllByRole('button')).toHaveLength(0)
+      expect(list.getAllByText('在資產頁管理')).toHaveLength(2)
+    })
+  })
+
   describe('轉帳列', () => {
     beforeEach(() => {
       useListTransactionsQuery.mockReturnValue({

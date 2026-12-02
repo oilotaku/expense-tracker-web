@@ -628,3 +628,30 @@ async def test_create_non_liability_rule_with_foreign_currency_account_is_allowe
         },
     )
     assert res.status_code == 201
+
+
+async def test_s130_12_create_recurring_rule_with_trade_type_returns_422(
+    client: AsyncClient,
+) -> None:
+    await _register_and_login(client, "recur-s130-12@example.com")
+    account_uid, category_uid = await _make_account_and_category(client)
+    body = {
+        "account_uid": account_uid,
+        "category_uid": category_uid,
+        "description": "不能週期買股",
+        "amount": "390.00",
+        "transaction_type": "trade",
+        "payment_method": "信用卡",
+        "anchor_date": "2026-09-15",
+    }
+
+    create_res = await client.post("/api/v1/recurring-rules", json=body)
+    assert create_res.status_code == 422
+
+    ok = await client.post("/api/v1/recurring-rules", json={**body, "transaction_type": "expense"})
+    assert ok.status_code == 201
+    rule_uid = ok.json()["data"]["recurring_rule_uid"]
+    patch_res = await client.patch(
+        f"/api/v1/recurring-rules/{rule_uid}", json={"transaction_type": "trade"}
+    )
+    assert patch_res.status_code == 422

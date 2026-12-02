@@ -173,6 +173,30 @@ describe('TransactionFormDialog', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
+  it('S130-11 收支類型選項只有收入、支出、轉帳，不出現買賣', () => {
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={vi.fn()} />)
+    const names = screen.getAllByRole('radio').map((radio) => radio.getAttribute('aria-label') ?? radio.textContent)
+    expect(screen.getByRole('radio', { name: '收入' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '支出' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '轉帳' })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /買賣|買入|賣出/ })).not.toBeInTheDocument()
+    expect(names.join('')).not.toContain('買賣')
+  })
+
+  it('S130-11 以 trade 列開啟（防禦）不渲染表單', () => {
+    render(
+      <TransactionFormDialog
+        open
+        onOpenChange={() => {}}
+        mode="edit"
+        initialValues={{ transaction_type: 'trade' }}
+        onSubmit={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: '支出' })).not.toBeInTheDocument()
+  })
+
   it('編輯模式（mode="edit"）預帶既有值', () => {
     render(
       <TransactionFormDialog

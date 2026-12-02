@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
+import Link from 'next/link'
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query/react'
 import type { SerializedError } from '@reduxjs/toolkit'
 import { baseApi } from '@/lib/api/baseApi'
@@ -26,7 +27,8 @@ import {
   type NonTransferType,
   type TransactionListFilter,
   type TransactionResponse,
-  type TransactionType,
+  type ListedTransactionType,
+  type TransactionTradeSummary,
 } from '@/lib/api/transactionsApi'
 import { formatMoney, transactionAmountSign } from '@/utils/format'
 import { formatDate } from '@/utils/datetime'
@@ -116,10 +118,27 @@ const transactionMutationsApi = baseApi
 
 const { useUpdateTransactionMutation, useDeleteTransactionMutation } = transactionMutationsApi
 
-const TRANSACTION_TYPE_LABEL: Record<TransactionType, string> = {
+const TRANSACTION_TYPE_LABEL: Record<ListedTransactionType, string> = {
   expense: '支出',
   income: '收入',
   transfer: '轉帳',
+  trade: '買賣',
+}
+
+// 數量是 4 位小數字串（"100.0000"、"49.9500"），只去掉小數尾端的 0，不轉浮點數以免精度誤差。
+function formatTradeQuantity(quantity: string): string {
+  if (!quantity.includes('.')) return quantity
+  return quantity.replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function tradeSummaryText(trade: TransactionTradeSummary): string {
+  const sideLabel = trade.side === 'buy' ? '買入' : '賣出'
+  return `${sideLabel} ${trade.asset_name} ${formatTradeQuantity(trade.input_quantity)} ${trade.input_unit}`
+}
+
+// 買入 -、賣出 +（與一般支出/收入帶號一致）。
+function tradeAmountSign(trade: TransactionTradeSummary): string {
+  return trade.side === 'buy' ? '-' : '+'
 }
 
 
@@ -279,7 +298,7 @@ function FilterFields({ value, categories, accounts, onChange }: FilterFieldsPro
           className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
         >
           <option value="">全部類型</option>
-          {(Object.entries(TRANSACTION_TYPE_LABEL) as [TransactionType, string][]).map(
+          {(Object.entries(TRANSACTION_TYPE_LABEL) as [ListedTransactionType, string][]).map(
             ([type, label]) => (
               <option key={type} value={type}>
                 {label}
@@ -315,8 +334,12 @@ function TransactionTableRow({
   onEdit,
   onDelete,
 }: TransactionRowProps): ReactNode {
-  const amountColor =
-    transaction.transaction_type === 'income'
+  const trade = transaction.transaction_type === 'trade' ? (transaction.trade ?? null) : null
+  const amountColor = trade
+    ? trade.side === 'buy'
+      ? 'text-expense-700'
+      : 'text-income-700'
+    : transaction.transaction_type === 'income'
       ? 'text-income-700'
       : transaction.transaction_type === 'expense'
         ? 'text-expense-700'
@@ -331,13 +354,24 @@ function TransactionTableRow({
           <span>{categoryName}</span>
         </div>
       </td>
-      <td className="p-2 text-text-primary">{transaction.description}</td>
+      <td className="p-2 text-text-primary">
+        {trade ? tradeSummaryText(trade) : transaction.description}
+      </td>
       <td className={`p-2 font-semibold tabular-nums ${amountColor}`}>
+        {trade ? tradeAmountSign(trade) : ''}
         {formatMoney(transaction.amount, currency)} {currency}
       </td>
       <td className="p-2 text-text-primary">{TRANSACTION_TYPE_LABEL[transaction.transaction_type]}</td>
       <td className="p-2 text-text-primary">{accountName}</td>
       <td className="p-2">
+        {transaction.transaction_type === 'trade' ? (
+          <Link
+            href="/assets"
+            className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-medium text-primary-600 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          >
+            在資產頁管理
+          </Link>
+        ) : (
         <div className="flex gap-2 opacity-100 transition-opacity can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100">
           <button
             type="button"
@@ -356,8 +390,56 @@ function TransactionTableRow({
             🗑
           </button>
         </div>
+        )}
       </td>
     </tr>
+  )
+}
+
+interface TradeCardProps {
+  transaction: TransactionResponse
+  trade: TransactionTradeSummary | null
+  categoryIcon: TransactionIcon
+  accountName: string
+  currency: string
+}
+
+/**
+ * 買賣列的行動卡片：資產買賣只能在資產頁維護，卡片不可點開編輯、沒有刪除鈕，
+ * 只有一個連到 `/assets` 的連結；讀屏名稱含「買入/賣出、名稱、數量與帶號金額」。
+ */
+function TradeCard({ transaction, trade, categoryIcon, accountName, currency }: TradeCardProps): ReactNode {
+  const summary = trade ? tradeSummaryText(trade) : '資產買賣'
+  const sign = trade ? tradeAmountSign(trade) : ''
+  const amountColor = trade?.side === 'sell' ? 'text-income-700' : 'text-expense-700'
+  const signedAmount = `${sign}${formatMoney(transaction.amount, currency)}`
+
+  return (
+    <CurvedCard padding="sm" className="relative">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <EntityIcon icon={categoryIcon.icon} color={categoryIcon.color} size="sm" />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-sm text-text-secondary">{formatDate(transaction.transaction_date)}・買賣</span>
+            <span className="line-clamp-2 break-words text-sm text-text-secondary">{summary}</span>
+            <span className="truncate text-sm text-text-secondary">{accountName}</span>
+          </span>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span aria-hidden="true" className={`flex flex-col items-end font-semibold ${amountColor}`}>
+            <span className="whitespace-nowrap text-base tabular-nums sm:text-lg">{signedAmount}</span>
+            <span className="text-sm font-medium">{currency}</span>
+          </span>
+          <Link
+            href="/assets"
+            aria-label={`在資產頁管理 ${summary} ${signedAmount} ${currency}`}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary-600 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          >
+            在資產頁管理
+          </Link>
+        </div>
+      </div>
+    </CurvedCard>
   )
 }
 
@@ -371,6 +453,10 @@ function TransactionCard({
   onEdit,
   onDelete,
 }: TransactionRowProps): ReactNode {
+  const trade = transaction.transaction_type === 'trade' ? (transaction.trade ?? null) : null
+  if (transaction.transaction_type === 'trade') {
+    return <TradeCard transaction={transaction} trade={trade} categoryIcon={categoryIcon} accountName={accountName} currency={currency} />
+  }
   const amountColor =
     transaction.transaction_type === 'income'
       ? 'text-income-700'
@@ -478,7 +564,7 @@ export function TransactionList(): ReactNode {
     () => ({
       category_uid: filters.categoryUid || undefined,
       account_uid: filters.accountUid || undefined,
-      transaction_type: filters.transactionType ? (filters.transactionType as TransactionType) : undefined,
+      transaction_type: filters.transactionType ? (filters.transactionType as ListedTransactionType) : undefined,
       date_from: filters.dateFrom ? dateFromStartOfDayIso(filters.dateFrom) : undefined,
       date_to: filters.dateTo ? dateToEndOfDayIso(filters.dateTo) : undefined,
       limit: PAGE_SIZE,
@@ -601,7 +687,9 @@ export function TransactionList(): ReactNode {
   // 轉帳列（→ transfer_direction）還原「轉出／轉入帳戶」：自己是 OUT 那一列時，自己的帳戶＝
   // 轉出帳戶、對方帳戶＝轉入帳戶；是 IN 那一列時相反——不管使用者點的是哪一列都還原成同一組值。
   const editInitialValues: TransactionFormInitialValues | undefined = editingTransaction
-    ? editingTransaction.transaction_type === 'transfer'
+    ? editingTransaction.transaction_type === 'trade'
+      ? { transaction_type: 'trade' }
+      : editingTransaction.transaction_type === 'transfer'
       ? {
           transaction_type: 'transfer',
           transaction_date: editingTransaction.transaction_date,

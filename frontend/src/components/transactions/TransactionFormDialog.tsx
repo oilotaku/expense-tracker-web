@@ -218,9 +218,15 @@ export interface TransactionFormNonTransferInitialValues {
   recurring: TransactionFormRecurringValues | null
 }
 
+// 防禦：買賣（trade）列只能在資產頁管理，不應以它開啟表單；若真的傳進來，對話框不渲染。
+export interface TransactionFormTradeInitialValues {
+  transaction_type: 'trade'
+}
+
 export type TransactionFormInitialValues =
   | TransactionFormNonTransferInitialValues
   | TransactionFormTransferValues
+  | TransactionFormTradeInitialValues
 
 export interface TransactionFormDialogProps {
   open: boolean
@@ -343,6 +349,7 @@ export function TransactionFormDialog({
   useEffect(() => {
     if (!open) return
     if (mode === 'edit' && initialValues) {
+      if (initialValues.transaction_type === 'trade') return
       if (initialValues.transaction_type === 'transfer') {
         // 轉帳沒有分類/固定收支欄位；該列自己是哪個方向（OUT/IN）由呼叫端
         // （→ TransactionList.tsx）解析好，統一還原成「轉出帳戶＝該列自己的帳戶」。
@@ -473,6 +480,8 @@ export function TransactionFormDialog({
   function handleSaveAndContinue(): void {
     void handleSubmit((data) => handleValidSubmit(data, true))()
   }
+
+  if (mode === 'edit' && initialValues?.transaction_type === 'trade') return null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={mode === 'edit' ? '編輯交易' : '新增交易'}>

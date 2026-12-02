@@ -53,7 +53,10 @@ const deleteLiability = vi.fn()
 const useDeleteLiabilityMutation = vi.fn()
 const useListLiabilitiesQuery = vi.fn()
 const useGetNetWorthQuery = vi.fn()
+const deleteFinancialAsset = vi.fn()
+const useDeleteFinancialAssetMutation = vi.fn()
 vi.mock('@/lib/api/assetsApi', () => ({
+  useDeleteFinancialAssetMutation: () => useDeleteFinancialAssetMutation(),
   useCreateFinancialAssetMutation: () => useCreateFinancialAssetMutation(),
   useUpdateFinancialAssetMutation: () => useUpdateFinancialAssetMutation(),
   useListFinancialAssetsQuery: () => useListFinancialAssetsQuery(),
@@ -62,6 +65,19 @@ vi.mock('@/lib/api/assetsApi', () => ({
   useDeleteLiabilityMutation: () => useDeleteLiabilityMutation(),
   useListLiabilitiesQuery: () => useListLiabilitiesQuery(),
   useGetNetWorthQuery: () => useGetNetWorthQuery(),
+}))
+
+const buyAsset = vi.fn()
+const sellAsset = vi.fn()
+const useListAssetTradesQuery = vi.fn()
+const useGetRealizedSummaryQuery = vi.fn()
+const deleteAssetTrade = vi.fn()
+vi.mock('@/lib/api/assetTradesApi', () => ({
+  useListAssetTradesQuery: (arg?: unknown) => useListAssetTradesQuery(arg),
+  useGetRealizedSummaryQuery: (year: number) => useGetRealizedSummaryQuery(year),
+  useDeleteAssetTradeMutation: () => [deleteAssetTrade, { isLoading: false, error: undefined }],
+  useBuyAssetMutation: () => [buyAsset, { isLoading: false, error: undefined }],
+  useSellAssetMutation: () => [sellAsset, { isLoading: false, error: undefined }],
 }))
 
 // LiabilityRecurringSection（負債定期還款）用到的 hooks，同上一律直接 mock 回傳值
@@ -101,6 +117,23 @@ const METAL_ASSET = {
   input_unit: '錢',
   base_quantity: '5.0000',
   principal_amount: null,
+}
+
+const SOLD_TRADE = {
+  asset_trade_uid: 't1',
+  financial_asset_uid: 'a1',
+  account_uid: 'acc',
+  asset_type: 'stock',
+  asset_name: '鴻海',
+  side: 'sell',
+  trade_date: '2026-12-01',
+  input_quantity: '7.0000',
+  input_unit: '股',
+  amount: '15000.00',
+  cost: '18000.00',
+  realized_gain: '-3000.00',
+  has_removed_holding: false,
+  deletable: false,
 }
 
 const LIABILITY = {
@@ -165,6 +198,26 @@ describe('AssetsPage', () => {
       error: undefined,
     })
     useGetNetWorthQuery.mockReset().mockReturnValue({ data: undefined, isLoading: false, error: undefined })
+    deleteFinancialAsset.mockReset().mockReturnValue({ unwrap: () => Promise.resolve(undefined) })
+    useDeleteFinancialAssetMutation.mockReset().mockReturnValue([
+      deleteFinancialAsset,
+      { isLoading: false, error: undefined },
+    ])
+    deleteAssetTrade.mockReset()
+    useListAssetTradesQuery.mockReset().mockReturnValue({
+      data: { items: [SOLD_TRADE], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    useGetRealizedSummaryQuery.mockReset().mockReturnValue({
+      data: {
+        year: 2026,
+        total: '-3000.00',
+        months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, total: i === 11 ? '-3000.00' : '0.00' })),
+      },
+      isLoading: false,
+      error: undefined,
+    })
 
     useListAccountOptionsQuery.mockReset().mockReturnValue({ data: [] })
     useListCategoryOptionsQuery.mockReset().mockReturnValue({ data: [] })
@@ -646,5 +699,67 @@ describe('AssetsPage', () => {
     })
 
     expect(deleteRecurringRule).toHaveBeenCalledExactlyOnceWith('r1')
+  })
+
+  it('S130-18 「登錄已持有的部位」按鈕存在且說明文字含「不會動到帳戶餘額」', () => {
+    render(<AssetsPage />)
+
+    expect(screen.getByRole('button', { name: '登錄已持有的部位' })).toBeInTheDocument()
+    expect(screen.getByText(/不會動到帳戶餘額/)).toBeInTheDocument()
+  })
+
+  it('S130-18 登錄已持有的部位可收合與展開既有的新增持股表單', () => {
+    render(<AssetsPage />)
+    const toggle = screen.getByRole('button', { name: '登錄已持有的部位' })
+
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('heading', { name: '新增股票持股' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('heading', { name: '新增股票持股' })).toBeInTheDocument()
+  })
+
+  it('S130-01 金融資產區有「買入」按鈕，點擊開啟買入對話框且帳戶只列 TWD', () => {
+    useListAccountOptionsQuery.mockReturnValue({
+      data: [
+        { account_uid: 'a-twd', name: '郵局', balance: '1.00', currency: 'TWD' },
+        { account_uid: 'a-jpy', name: '日幣戶', balance: '1.00', currency: 'JPY' },
+      ],
+    })
+    render(<AssetsPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: '買入' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('option', { name: /郵局/ })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('option', { name: /日幣戶/ })).not.toBeInTheDocument()
+  })
+
+  it('S130-04 每筆持股有「賣出 {名稱}」按鈕，開啟後帶入持股與目前持有數量', () => {
+    render(<AssetsPage />)
+
+    expect(screen.getByRole('button', { name: '賣出 黃金' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '賣出 台積電' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/目前持有 2 張/)).toBeInTheDocument()
+  })
+
+  it('S130-19 刪除持股：確認對話框說明成交紀錄會保留，確認後送出刪除，損益區資料不變', async () => {
+    render(<AssetsPage />)
+    const totalBefore = screen.getByTestId('realized-year-total').textContent
+    expect(totalBefore).toContain('3,000')
+
+    fireEvent.click(screen.getByRole('button', { name: '刪除 台積電' }))
+    await waitFor(() =>
+      expect(screen.getByText('成交紀錄與已實現損益會保留')).toBeInTheDocument(),
+    )
+    expect(deleteFinancialAsset).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '刪除' }))
+    })
+
+    expect(deleteFinancialAsset).toHaveBeenCalledWith('a1')
+    expect(screen.getByTestId('realized-year-total').textContent).toBe(totalBefore)
+    expect(await screen.findByRole('list', { name: '賣出明細' })).toBeInTheDocument()
   })
 })

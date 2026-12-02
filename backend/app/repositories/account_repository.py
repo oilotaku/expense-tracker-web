@@ -83,6 +83,17 @@ class AccountRepository:
         await self.db.flush()
         return account
 
+    async def adjust_balance(self, account_uid: UUID, delta: Decimal) -> None:
+        """原子加減餘額（UPDATE ... SET balance = balance + :delta），寫法同
+        `TransactionRepository._adjust_account_balance`：不 load-and-mutate，併發下不會互相覆蓋。"""
+        if delta == 0:
+            return
+        await self.db.execute(
+            update(Account)
+            .where(Account.account_uid == account_uid)
+            .values(balance=Account.balance + delta)
+        )
+
     async def soft_delete(self, account_uid: UUID, user_uid: UUID) -> bool:
         result = await self.db.execute(
             update(Account)

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from . import (
     accounts,
     admin,
+    asset_trades,
     auth,
     budgets,
     categories,
@@ -27,6 +28,7 @@ router.include_router(icons.router, tags=["icons"])
 router.include_router(liabilities.router, tags=["liabilities"])
 router.include_router(transactions.router, tags=["transactions"])
 router.include_router(financial_assets.router, tags=["financial-assets"])
+router.include_router(asset_trades.router, tags=["asset-trades"])
 router.include_router(recurring_rules.router, tags=["recurring-rules"])
 router.include_router(budgets.router, tags=["budgets"])
 router.include_router(net_worth.router, tags=["net-worth"])

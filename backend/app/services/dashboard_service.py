@@ -39,6 +39,8 @@ from app.utils.currency import SupportedCurrency
 from app.utils.datetime import to_api_tz
 
 _CENTS = Decimal("0.01")
+# 收支統計只認收入與支出；轉帳、買賣（trade）都不計入（明確列舉，不用「不等於轉帳」）。
+_INCOME_EXPENSE = (TransactionType.INCOME, TransactionType.EXPENSE)
 
 
 class DashboardService:
@@ -90,6 +92,7 @@ class DashboardService:
             .where(
                 Transaction.user_uid == user_uid,
                 Transaction.is_deleted.is_(False),
+                Transaction.transaction_type.in_(_INCOME_EXPENSE),
                 Transaction.transaction_date >= date_from,
                 Transaction.transaction_date <= date_to,
             )
@@ -104,8 +107,7 @@ class DashboardService:
                 income += converted
             elif transaction_type == TransactionType.EXPENSE:
                 expense += converted
-            # transaction_type == TRANSFER 的子總額落在這裡會被忽略（不進 income/expense
-            # 任何一支），維持既有「轉帳不計入收支」的行為，不需要額外過濾條件。
+            # 轉帳、買賣（trade）已在 SQL 排除，不進收支。
         return income.quantize(_CENTS), expense.quantize(_CENTS)
 
     @staticmethod
@@ -229,7 +231,7 @@ class DashboardService:
             .where(
                 Transaction.user_uid == user_uid,
                 Transaction.is_deleted.is_(False),
-                Transaction.transaction_type != TransactionType.TRANSFER,
+                Transaction.transaction_type.in_(_INCOME_EXPENSE),
                 Transaction.transaction_date >= date_from,
                 Transaction.transaction_date <= date_to,
             )

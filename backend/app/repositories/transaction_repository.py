@@ -7,6 +7,8 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.asset_trade import AssetTrade
+from app.models.financial_asset import FinancialAsset
 from app.models.tag import Tag
 from app.models.transaction import Transaction, TransactionType, TransferDirection, transaction_tags
 
@@ -18,6 +20,9 @@ def _signed_delta(
 ) -> Decimal:
     """交易對帳戶餘額的影響：收入為正、支出為負；轉帳依 transfer_direction（轉入為正、
     轉出為負）——一般收支交易的 transfer_direction 恆為 None，不影響既有行為。"""
+    if transaction_type is TransactionType.TRADE:
+        # 買賣的帳戶餘額只由 AssetTradeService 異動，這裡不該被走到
+        raise ValueError("trade 交易不可經由 TransactionRepository 計算餘額異動")
     if transaction_type is TransactionType.TRANSFER:
         return amount if transfer_direction is TransferDirection.IN else -amount
     return amount if transaction_type is TransactionType.INCOME else -amount
@@ -165,6 +170,30 @@ class TransactionRepository:
                 result[uid_a] = account_b
                 result[uid_b] = account_a
         return result
+
+    async def list_trade_rows_by_transaction_uids(
+        self, user_uid: UUID, transaction_uids: Sequence[UUID]
+    ) -> dict[UUID, tuple[AssetTrade, FinancialAsset]]:
+        """單次 IN 查詢批次撈 trade 列對應的成交與持股（含已軟刪持股，賣光的成交仍要顯示名稱），
+        回傳「交易 uid → (成交, 持股)」，避免清單端點逐筆查詢造成 N+1。"""
+        if not transaction_uids:
+            return {}
+        stmt = (
+            select(AssetTrade, FinancialAsset)
+            .join(
+                FinancialAsset,
+                FinancialAsset.financial_asset_uid == AssetTrade.financial_asset_uid,
+            )
+            .where(
+                AssetTrade.transaction_uid.in_(transaction_uids),
+                AssetTrade.user_uid == user_uid,
+                AssetTrade.is_deleted.is_(False),
+            )
+        )
+        return {
+            trade.transaction_uid: (trade, asset)
+            for trade, asset in (await self.db.execute(stmt)).all()
+        }
 
     async def update_fields(
         self,

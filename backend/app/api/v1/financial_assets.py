@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, get_db
 from app.core.exceptions import AppError, NotFoundError
 from app.core.response import success
-from app.models.financial_asset import FinancialAsset
 from app.models.user import User
 from app.repositories.financial_asset_repository import FinancialAssetRepository
 from app.schemas.financial_asset import (
@@ -21,16 +20,11 @@ from app.schemas.financial_asset import (
     validate_unit_for_asset_type,
 )
 from app.schemas.response import ApiResponse
-from app.utils.unit_conversion import (
-    FundUnit,
-    MetalUnit,
-    StockUnit,
-    UsStockUnit,
-    fund_to_units,
-    metal_to_mace,
-    stock_to_shares,
-    us_stock_to_shares,
-)
+
+# 數量／本金合併規則與買賣共用（→ app.services.asset_quantity）；`_merged_principal` 這個名稱
+# 由 tests/api/test_financial_assets_merge.py 直接匯入，保留別名
+from app.services.asset_quantity import merged_principal as _merged_principal
+from app.services.asset_quantity import merged_quantity, to_base_quantity
 
 router = APIRouter(prefix="/financial-assets")
 
@@ -38,51 +32,6 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 _NOT_FOUND_DETAIL = "金融資產不存在"
-
-
-def _to_base_quantity(asset_type: AssetType, quantity: Decimal, unit: str) -> Decimal:
-    """依 asset_type 挑選對應的純換算函式（→ app.utils.unit_conversion）。"""
-    if asset_type == "stock":
-        return stock_to_shares(quantity, StockUnit(unit))
-    if asset_type == "us_stock":
-        return us_stock_to_shares(quantity, UsStockUnit(unit))
-    if asset_type == "fund":
-        return fund_to_units(quantity, FundUnit(unit))
-    return metal_to_mace(quantity, MetalUnit(unit))
-
-
-_BASE_UNIT: dict[str, str] = {
-    "stock": StockUnit.SHARE.value,
-    "us_stock": UsStockUnit.SHARE.value,
-    "metal": MetalUnit.MACE.value,
-    "fund": FundUnit.UNIT.value,
-}
-
-
-def _merged_quantity(
-    existing: FinancialAsset,
-    asset_type: AssetType,
-    input_quantity: Decimal,
-    input_unit: str,
-    base_quantity: Decimal,
-) -> tuple[Decimal, str, Decimal]:
-    """合併數量,回傳 (input_quantity, input_unit, base_quantity)。
-
-    單位相同就直接相加輸入數量;單位不同(如 張 + 股)改以基本單位記錄。
-    """
-    total_base = existing.base_quantity + base_quantity
-    if existing.input_unit == input_unit:
-        return existing.input_quantity + input_quantity, input_unit, total_base
-    return total_base, _BASE_UNIT[asset_type], total_base
-
-
-def _merged_principal(existing: Decimal | None, added: Decimal | None) -> Decimal | None:
-    """成本:兩邊都有就相加;只有一邊有就用那一邊;都沒有維持空值。"""
-    if existing is None:
-        return added
-    if added is None:
-        return existing
-    return existing + added
 
 
 @router.post(
@@ -94,16 +43,14 @@ def _merged_principal(existing: Decimal | None, added: Decimal | None) -> Decima
 async def create_financial_asset(
     payload: FinancialAssetCreateRequest, db: DbSession, current_user: CurrentUser
 ) -> ApiResponse[FinancialAssetResponse]:
-    base_quantity = _to_base_quantity(
-        payload.asset_type, payload.input_quantity, payload.input_unit
-    )
+    base_quantity = to_base_quantity(payload.asset_type, payload.input_quantity, payload.input_unit)
     repo = FinancialAssetRepository(db)
     # 同一標的(同類型、同名稱)不另開一筆,直接加到既有那筆(使用者要求:分次買進應合併)
     existing = await repo.find_active_by_name(
         current_user.user_uid, payload.asset_type, payload.name
     )
     if existing is not None:
-        merged_input, merged_unit, merged_base = _merged_quantity(
+        merged_input, merged_unit, merged_base = merged_quantity(
             existing, payload.asset_type, payload.input_quantity, payload.input_unit, base_quantity
         )
         merged = await repo.update_fields(
@@ -189,7 +136,7 @@ async def update_financial_asset(
             effective_unit = new_unit if new_unit is not None else asset.input_unit
             effective_quantity = new_quantity if new_quantity is not None else asset.input_quantity
             validate_unit_for_asset_type(asset_type, effective_unit)
-            base_quantity = _to_base_quantity(asset_type, effective_quantity, effective_unit)
+            base_quantity = to_base_quantity(asset_type, effective_quantity, effective_unit)
     except ValueError as e:
         raise AppError(str(e), response_code=422, status_code=422) from e
 

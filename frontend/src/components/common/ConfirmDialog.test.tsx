@@ -46,6 +46,20 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledOnce()
   })
 
+  it('confirming 時確認與取消鈕都停用，連點不會重複觸發（R-FE-006）', () => {
+    const onConfirm = vi.fn()
+    const onCancel = vi.fn()
+    render(<ConfirmDialog open title="刪除？" confirming onConfirm={onConfirm} onCancel={onCancel} />)
+    const confirm = screen.getByRole('button', { name: '確認' })
+    const cancel = screen.getByRole('button', { name: '取消' })
+    expect(confirm).toBeDisabled()
+    expect(cancel).toBeDisabled()
+    fireEvent.click(confirm)
+    fireEvent.click(cancel)
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
   it('open 為 false 時不渲染', () => {
     render(<ConfirmDialog open={false} title="刪除？" onConfirm={() => {}} onCancel={() => {}} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

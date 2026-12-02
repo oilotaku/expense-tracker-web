@@ -11,6 +11,8 @@ from app.api.deps import PricingServiceDep, get_current_user, get_db
 from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.core.response import success
 from app.models.account import Account
+from app.models.asset_trade import AssetTrade
+from app.models.financial_asset import FinancialAsset
 from app.models.tag import Tag
 from app.models.transaction import Transaction, TransactionType
 from app.models.user import User
@@ -20,6 +22,7 @@ from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.response import ApiResponse
 from app.schemas.transaction import (
     TagResponse,
+    TradeSummary,
     TransactionCreateRequest,
     TransactionListFilter,
     TransactionListResponse,
@@ -43,6 +46,7 @@ _ACCOUNT_NOT_FOUND_DETAIL = "帳戶不存在"
 _CATEGORY_NOT_FOUND_DETAIL = "分類不存在"
 _TRANSFER_NOT_FOUND_DETAIL = "轉帳交易不存在"
 _USE_TRANSFER_ENDPOINT_DETAIL = "轉帳交易請改用 /transactions/transfer/{transfer_group_uid}"
+_USE_ASSET_PAGE_DETAIL = "買賣紀錄請到資產頁管理"
 _ACCOUNTS_SAME_DETAIL = "轉出與轉入帳戶不可相同"
 _TRANSFER_PRICING_UNAVAILABLE_DETAIL = "匯率服務暫時無法使用，請稍後再試"
 
@@ -85,8 +89,24 @@ async def _ensure_category_owned(db: AsyncSession, category_uid: UUID, user_uid:
         raise NotFoundError(_CATEGORY_NOT_FOUND_DETAIL)
 
 
+def _to_trade_summary(trade_row: tuple[AssetTrade, FinancialAsset]) -> TradeSummary:
+    trade, asset = trade_row
+    return TradeSummary(
+        asset_trade_uid=trade.asset_trade_uid,
+        side=trade.side,
+        asset_name=asset.name,
+        asset_type=asset.asset_type,
+        input_quantity=trade.input_quantity,
+        input_unit=trade.input_unit,
+    )
+
+
 def _to_response(
-    transaction: Transaction, tags: list[Tag], *, counterpart_account_uid: UUID | None = None
+    transaction: Transaction,
+    tags: list[Tag],
+    *,
+    counterpart_account_uid: UUID | None = None,
+    trade_row: tuple[AssetTrade, FinancialAsset] | None = None,
 ) -> TransactionResponse:
     return TransactionResponse(
         transaction_uid=transaction.transaction_uid,
@@ -101,6 +121,7 @@ def _to_response(
         transfer_group_uid=transaction.transfer_group_uid,
         transfer_direction=transaction.transfer_direction,
         transfer_counterpart_account_uid=counterpart_account_uid,
+        trade=_to_trade_summary(trade_row) if trade_row is not None else None,
     )
 
 
@@ -165,11 +186,16 @@ async def list_transactions(
         current_user.user_uid,
         [t.transfer_group_uid for t in transactions if t.transfer_group_uid is not None],
     )
+    trade_rows = await repo.list_trade_rows_by_transaction_uids(
+        current_user.user_uid,
+        [t.transaction_uid for t in transactions if t.transaction_type == TransactionType.TRADE],
+    )
     items = [
         _to_response(
             t,
             tags_by_uid[t.transaction_uid],
             counterpart_account_uid=counterparts.get(t.transaction_uid),
+            trade_row=trade_rows.get(t.transaction_uid),
         )
         for t in transactions
     ]
@@ -196,11 +222,19 @@ async def get_transaction(
         if transaction.transfer_group_uid is not None
         else {}
     )
+    trade_rows = (
+        await repo.list_trade_rows_by_transaction_uids(
+            current_user.user_uid, [transaction.transaction_uid]
+        )
+        if transaction.transaction_type == TransactionType.TRADE
+        else {}
+    )
     return success(
         data=_to_response(
             transaction,
             tags,
             counterpart_account_uid=counterparts.get(transaction.transaction_uid),
+            trade_row=trade_rows.get(transaction.transaction_uid),
         )
     )
 
@@ -222,6 +256,8 @@ async def update_transaction(
         raise NotFoundError(_NOT_FOUND_DETAIL)
     if transaction.transaction_type == TransactionType.TRANSFER:
         raise ConflictError(_USE_TRANSFER_ENDPOINT_DETAIL)
+    if transaction.transaction_type == TransactionType.TRADE:
+        raise ConflictError(_USE_ASSET_PAGE_DETAIL)
     if payload.account_uid is not None:
         await _ensure_account_owned(db, payload.account_uid, current_user.user_uid)
     if payload.category_uid is not None:
@@ -255,6 +291,8 @@ async def delete_transaction(
         raise NotFoundError(_NOT_FOUND_DETAIL)
     if transaction.transaction_type == TransactionType.TRANSFER:
         raise ConflictError(_USE_TRANSFER_ENDPOINT_DETAIL)
+    if transaction.transaction_type == TransactionType.TRADE:
+        raise ConflictError(_USE_ASSET_PAGE_DETAIL)
     await repo.soft_delete(transaction, current_user.user_uid)
     return success(data=None)
 

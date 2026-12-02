@@ -3,10 +3,16 @@ from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, func, select, update
+from sqlalchemy import CursorResult, Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.financial_asset import FinancialAsset
+
+
+def _locked(stmt: Select[tuple[FinancialAsset]]) -> Select[tuple[FinancialAsset]]:
+    """`SELECT ... FOR UPDATE`：同一持股的買賣互斥。populate_existing 讓等到鎖之後讀到的是別的
+    transaction 剛 commit 的新值，而不是 session identity map 裡的舊物件。"""
+    return stmt.with_for_update().execution_options(populate_existing=True)
 
 
 class FinancialAssetRepository:
@@ -48,11 +54,12 @@ class FinancialAssetRepository:
         return (await self.db.execute(stmt)).scalars().all()
 
     async def find_active_by_name(
-        self, user_uid: UUID, asset_type: str, name: str
+        self, user_uid: UUID, asset_type: str, name: str, *, for_update: bool = False
     ) -> FinancialAsset | None:
         """同一使用者、同資產類型、同名稱(忽略前後空白與大小寫)的未刪除資產;新增時用來合併。
 
-        既有資料可能已有多筆同名(合併上線前建立的),取最早建立的那筆。
+        既有資料可能已有多筆同名(合併上線前建立的),取最早建立的那筆。`for_update` 時鎖住該列
+        (→ `_locked`)。
         """
         stmt = (
             select(FinancialAsset)
@@ -65,10 +72,12 @@ class FinancialAssetRepository:
             .order_by(FinancialAsset.created_at)
             .limit(1)
         )
+        if for_update:
+            stmt = _locked(stmt)
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def find_by_financial_asset_uid(
-        self, financial_asset_uid: UUID, user_uid: UUID
+        self, financial_asset_uid: UUID, user_uid: UUID, *, for_update: bool = False
     ) -> FinancialAsset | None:
         # 同時以 user_uid 收斂：非本人的資產視同不存在（回 404，不洩漏存在性）
         stmt = select(FinancialAsset).where(
@@ -76,7 +85,42 @@ class FinancialAssetRepository:
             FinancialAsset.user_uid == user_uid,
             FinancialAsset.is_deleted.is_(False),
         )
+        if for_update:
+            stmt = _locked(stmt)
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def find_by_financial_asset_uid_including_deleted(
+        self, financial_asset_uid: UUID, user_uid: UUID, *, for_update: bool = False
+    ) -> FinancialAsset | None:
+        """含已軟刪：刪除「把持股賣光」的那筆成交時要把持股恢復（→ AssetTradeService.delete）。"""
+        stmt = select(FinancialAsset).where(
+            FinancialAsset.financial_asset_uid == financial_asset_uid,
+            FinancialAsset.user_uid == user_uid,
+        )
+        if for_update:
+            stmt = _locked(stmt)
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def set_position(
+        self,
+        asset: FinancialAsset,
+        *,
+        input_quantity: Decimal,
+        input_unit: str,
+        base_quantity: Decimal,
+        principal_amount: Decimal | None,
+        is_deleted: bool,
+        updated_by: UUID,
+    ) -> FinancialAsset:
+        """買賣與還原用：數量、本金（可為空）與是否移除一次寫回，不像 `update_fields` 略過 None。"""
+        asset.input_quantity = input_quantity
+        asset.input_unit = input_unit
+        asset.base_quantity = base_quantity
+        asset.principal_amount = principal_amount
+        asset.is_deleted = is_deleted
+        asset.updated_by = updated_by
+        await self.db.flush()
+        return asset
 
     async def update_fields(
         self,
