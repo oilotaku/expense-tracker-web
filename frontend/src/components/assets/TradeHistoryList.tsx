@@ -13,6 +13,8 @@ import { formatAmount } from '@/utils/format'
 
 const SIDE_LABEL = { buy: '買入', sell: '賣出' } as const
 
+const ORDER_CONFLICT_HINTS = ['最近一筆', '較新', '後面的買賣']
+
 function deleteErrorMessage(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'status' in error && error.status === 409) {
     const data = 'data' in error ? error.data : undefined
@@ -21,7 +23,10 @@ function deleteErrorMessage(error: unknown): string {
         ? data.detail
         : null
     const base = '請先刪除這檔較新的成交'
-    return detail !== null && detail !== base && !detail.includes(base) ? `${base}（${detail}）` : base
+    if (detail === null || detail.trim() === '' || detail.includes(base)) return base
+    // 只有「先後順序」造成的衝突才提示先刪較新的成交；同代號已有持股、帳戶已刪除等原因照後端原文
+    // （iOS `TradeInput.deleteFailureMessage` 同樣保留與順序無關的原因）
+    return ORDER_CONFLICT_HINTS.some((hint) => detail.includes(hint)) ? `${base}（${detail}）` : detail
   }
   return '刪除失敗，請稍後再試'
 }

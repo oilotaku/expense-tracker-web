@@ -132,6 +132,24 @@ describe('TradeHistoryList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('請先刪除這檔較新的成交')
   })
 
+  it.each([
+    '已有同代號的持股，請先刪除之後的買入再刪這筆賣出',
+    '這筆買賣的帳戶已刪除，無法還原',
+  ])('後端回 409 但原因與先後順序無關時照原文顯示：%s', async (detail) => {
+    server.use(
+      http.delete(`${BASE}/asset-trades/:uid`, () =>
+        HttpResponse.json({ success: false, data: null, detail, response_code: 409 }, { status: 409 }),
+      ),
+    )
+    renderList()
+    fireEvent.click(await screen.findByRole('button', { name: '刪除 2026-12-01 鴻海 賣出' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '刪除' }))
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('較新的成交')
+  })
+
   it('S130-17 刪除全部賣出那筆後持股清單重新出現該持股', async () => {
     server.use(
       http.delete(`${BASE}/asset-trades/:uid`, () => {
