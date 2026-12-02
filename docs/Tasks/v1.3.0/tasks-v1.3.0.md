@@ -1,6 +1,6 @@
 # Tasks v1.3.0
 
-> 狀態：進行中（已完成 1/11）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 1/12）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -15,6 +15,7 @@
 | 009 | iOS 交易類型容錯解碼與交易清單顯示買賣列 | pending | ✓ | 003 | `ios/ExpenseTracker/Core/Logic/TransactionKind.swift`、`ios/ExpenseTracker/Core/Models.swift`、`ios/ExpenseTracker/Features/Transactions/TransactionListView.swift` …、、 | worker-B（sonnet） |
 | 010 | iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交 | pending、、 | worker-B（sonnet） | 002、009 | `ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/More/AssetTradeViews.swift` …、、 | worker-B（sonnet） |
 | 011 | ADR-0009、CHANGELOG 與版號 | pending、、 | worker-B（sonnet） | 001～010 | `docs/Arch/adr/0009-asset-trades.md`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml`、`ios/project.yml` …、、 | worker-B（sonnet） |
+| 012 | 成交日期不得早於該持股最近一筆、新代號買入加鎖（後端；propose 變更紀錄 2026-12-02） | pending | — | 002 | `backend/app/services/asset_trade_service.py`、`backend/app/repositories/asset_trade_repository.py`、`backend/tests/services/test_asset_trade_service.py` | — |
 
 - [x] task-001
 - [ ] task-002
@@ -27,8 +28,9 @@
 - [ ] task-009
 - [ ] task-010
 - [ ] task-011
+- [ ] task-012
 
-**執行順序**：001 → {002、003、004 並行} → {005（等 002）、007（等 003）、009（等 003）並行} → 006（等 005）、010（等 002、009）→ 008（等 006、007）→ 011。預估合計 48 人力小時。
+**執行順序**：001 → 002 → 012 → {003、004} → {005（等 002）、007（等 003）、009（等 003）並行} → 006（等 005）、010（等 002、009）→ 008（等 006、007）→ 011。預估合計 48 人力小時。
 
 ## 收口清單（task 全部 done 後，下列手動驗收完成才算發版）
 
