@@ -1,7 +1,7 @@
 ---
 id: task-007
 title: 交易清單、總覽最近交易與篩選顯示買賣列（前端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: [task-003]
 affected_files:
