@@ -19,7 +19,7 @@ rules: [rules/20-backend/03-async-and-tx.md, rules/20-backend/05-exceptions-and-
 - 執行方式：`uv run python -m app.scripts.convert_legacy_trades <對照檔.json> [--apply]`；不加 `--apply` 只印出預計變更（dry-run），加了才寫入，全部在同一個 DB transaction，任一筆不合規就整批不寫。
 - 對照檔每筆：交易 uid、持股 uid、方向、數量、單位。
 - 檢查：交易與持股屬於同一使用者；買入對應 `expense`、賣出對應 `income`；帳戶為 TWD。已是 `trade` 或已有對應成交紀錄的交易 → 略過並在輸出標「已轉換」。
-- 轉換：交易類型改 `trade`、分類改 NULL、描述改成與新買賣相同格式；建立成交紀錄（成交日期 = 原交易日期的 API_TZ 日曆日）。賣出成本 = 持股目前本金 × 賣出數量 ÷ 持股數量（持股即使已軟刪也用其本金與數量），`removed_holding` = 持股已軟刪且賣出數量等於持股數量；損益 = 金額 − 成本。持股與帳戶不動。
+- 轉換：交易類型改 `trade`、分類改 NULL、描述改成與新買賣相同格式；建立成交紀錄（成交日期 = 原交易日期的 API_TZ 日曆日）。賣出成本 = 持股目前本金 × 賣出數量 ÷ 持股數量（持股即使已軟刪也用其本金與數量），`has_removed_holding` = 持股已軟刪且賣出數量等於持股數量；損益 = 金額 − 成本。持股與帳戶不動。
 - 輸出摘要：每筆的結果與損益、轉換前後帳戶餘額（應相同）。
 
 ## Acceptance

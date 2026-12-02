@@ -1,10 +1,10 @@
 # Tasks v1.3.0
 
-> 狀態：進行中（已完成 0/11）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（已完成 1/11）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心） | pending | — | — | `backend/app/models/asset_trade.py`、`backend/app/models/transaction.py`、`backend/alembic/versions/{rev}_add_asset_trades.py`、`backend/app/services/asset_trade_service.py` … | — |
+| 001 | 成交紀錄資料模型、migration 與買入／賣出／刪除規則（後端核心） | done | — | — | `backend/app/models/asset_trade.py`、`backend/app/models/transaction.py`、`backend/alembic/versions/{rev}_add_asset_trades.py`、`backend/app/services/asset_trade_service.py` … | worker-A（opus） |
 | 002 | /asset-trades API：買入、賣出、清單、已實現損益合計、刪除（後端） | pending | ✓ | 001 | `backend/app/api/v1/asset_trades.py`、`backend/app/api/v1/__init__.py`、`backend/app/schemas/asset_trade.py`、`backend/tests/api/test_asset_trades.py` | — |
 | 003 | 統計排除買賣、交易 API 回傳買賣摘要並擋下對買賣列的修改（後端） | pending | ✓ | 001 | `backend/app/services/dashboard_service.py`、`backend/app/repositories/transaction_repository.py`、`backend/app/api/v1/transactions.py`、`backend/app/api/v1/recurring_rules.py` … | — |
 | 004 | 舊股票收支轉成買賣的轉換工具（後端） | pending | ✓ | 001 | `backend/app/scripts/convert_legacy_trades.py`、`backend/tests/scripts/test_convert_legacy_trades.py` … | — |
@@ -16,7 +16,7 @@
 | 010 | iOS 資產頁買入、賣出、已實現損益與刪除最近一筆成交 | pending | — | 002、009 | `ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`ios/ExpenseTracker/Features/More/AssetsView.swift`、`ios/ExpenseTracker/Features/More/AssetTradeViews.swift` … | — |
 | 011 | ADR-0009、CHANGELOG 與版號 | pending | — | 001～010 | `docs/Arch/adr/0009-asset-trades.md`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml`、`ios/project.yml` … | — |
 
-- [ ] task-001
+- [x] task-001
 - [ ] task-002
 - [ ] task-003
 - [ ] task-004
