@@ -1,7 +1,7 @@
 ---
 id: task-012
 title: 成交日期不得早於該持股最近一筆、新代號買入加鎖（後端）
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-002]
 affected_files:
@@ -21,9 +21,9 @@ rules: [rules/20-backend/03-async-and-tx.md, rules/20-backend/05-exceptions-and-
 
 ## Acceptance
 
-- [ ] `uv run pytest tests/services/test_asset_trade_service.py` 全綠，新增測試名稱含情境編號：S130-26（最近成交 12/02，記 12/01 賣出 → 422、帳戶與持股不變；記 12/02 同日賣出 → 成功）；另含：合併進既有持股的買入日期早於最近成交 → 422；兩個獨立 session 同時買入同一個新代號 → 只有一筆持股、數量與本金為兩筆合計
-- [ ] 暫時拿掉 advisory lock 時併發買入測試會失敗（回報附輸出），確認測試真的測到鎖；還原後全綠
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/services/test_asset_trade_service.py` 全綠，新增測試名稱含情境編號：S130-26（最近成交 12/02，記 12/01 賣出 → 422、帳戶與持股不變；記 12/02 同日賣出 → 成功）；另含：合併進既有持股的買入日期早於最近成交 → 422；兩個獨立 session 同時買入同一個新代號 → 只有一筆持股、數量與本金為兩筆合計
+- [x] 暫時拿掉 advisory lock 時併發買入測試會失敗（回報附輸出），確認測試真的測到鎖；還原後全綠
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
 
 本機後端指令經測試容器執行（獨立測試庫），指令內容同 `AGENTS.md § Build / Test / Lint`。
 
