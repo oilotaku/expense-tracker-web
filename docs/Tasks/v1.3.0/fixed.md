@@ -67,3 +67,14 @@
 - **修正**: task-012：買入前以（使用者、資產類型、正規化名稱）取交易層級的 advisory lock，再查找或建立持股。
 - **rule**: NONE
 - **後續**: 無。
+
+## §7 — 週期規則的請求 schema 接受「轉帳」類型，產生時會違反交易約束（既存自 v1.0.0）
+
+- **time**: 2026-12-02T16:50:00+08:00
+- **commit**: `6bccb8e`
+- **files**: `backend/app/schemas/recurring_rule.py`
+- **問題**: task-003 要讓週期規則拒絕 `trade`，worker 發現請求 schema 的 `transaction_type` 是完整的 `TransactionType`，連 `transfer` 也能建；但 `recurring_service` 沒有轉帳的產生邏輯，到期時會建出分類非空、無轉帳群組的 `transfer` 列，違反 `ck_transactions_transfer_shape` 而失敗。
+- **根因**: 2026-09-04 建立週期規則時 schema 直接沿用 `TransactionType` 列舉，沒有依「規則只產生收支」收窄；網頁與 iOS 的規則表單都只提供收入／支出，所以一直沒被觸發。新增 `trade` 時才因要逐一檢查交易類型而暴露。
+- **修正**: schema 的 `transaction_type` 收窄為收入或支出（`Literal`），`transfer` 與 `trade` 皆 422。正式庫 21 條規則全為 `expense`，不需修資料。
+- **rule**: NONE
+- **後續**: 無。

@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 舊股票收支轉成買賣的轉換工具（後端）
-status: pending
+status: in_progress
 parallel: true
 depends_on: [task-001]
 affected_files:
