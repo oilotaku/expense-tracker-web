@@ -31,6 +31,9 @@ class TransactionType(StrEnum):
     INCOME = "income"
     EXPENSE = "expense"
     TRANSFER = "transfer"
+    # 資產買賣（→ app.models.asset_trade）：錢在帳戶與持股間移動，不算收支；只能經 AssetTradeService
+    # 建立與刪除，金額恆為正、方向看對應成交紀錄的 side（買入扣款、賣出入帳）。
+    TRADE = "trade"
 
 
 class TransferDirection(StrEnum):
@@ -110,13 +113,15 @@ class Transaction(BaseModel):
     )
 
     __table_args__ = (
-        # 一般收支交易必有分類、無轉帳分組欄位；轉帳交易反過來，兩種形狀互斥（→ 雙分錄設計，
-        # transfer_group_uid/transfer_direction 只在轉帳列才有值）。
+        # 一般收支交易必有分類、無轉帳分組欄位；轉帳交易反過來（→ 雙分錄設計，
+        # transfer_group_uid/transfer_direction 只在轉帳列才有值）；買賣列三者皆為 NULL。
         CheckConstraint(
-            "(transaction_type <> 'transfer' AND category_uid IS NOT NULL "
+            "(transaction_type IN ('income', 'expense') AND category_uid IS NOT NULL "
             "AND transfer_group_uid IS NULL AND transfer_direction IS NULL) OR "
             "(transaction_type = 'transfer' AND category_uid IS NULL "
-            "AND transfer_group_uid IS NOT NULL AND transfer_direction IS NOT NULL)",
+            "AND transfer_group_uid IS NOT NULL AND transfer_direction IS NOT NULL) OR "
+            "(transaction_type = 'trade' AND category_uid IS NULL "
+            "AND transfer_group_uid IS NULL AND transfer_direction IS NULL)",
             name="ck_transactions_transfer_shape",
         ),
         # 交易分頁列表（TransactionRepository.list_by_user_uid）依 user_uid 篩選、
