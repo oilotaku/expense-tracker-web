@@ -1,7 +1,7 @@
 ---
 id: task-006
 title: 已實現損益區、成交紀錄刪除與刪除持股（前端）
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-005]
 affected_files:
@@ -25,9 +25,9 @@ rules: [rules/10-frontend/00-overview.md, rules/10-frontend/02-api-and-state.md,
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/components/assets/RealizedGainsSection.test.tsx src/components/assets/TradeHistoryList.test.tsx src/app/assets/page.test.tsx` 全綠（msw），測試名稱含情境編號：S130-13（summary 11 月 1,000、12 月 −10,000 → 畫面顯示全年 −9,000、兩個月份合計與三筆明細）、S130-14（切到 2025 → 顯示「這一年沒有賣出紀錄」、合計 0）、S130-15（刪最近一筆 → 送出 DELETE 並重新取得持股與損益）、S130-16（非最近一筆沒有刪除按鈕；後端回 409 時顯示「請先刪除這檔較新的成交」）、S130-17（刪除全部賣出那筆後持股清單重新出現該持股）、S130-19（刪除持股 → 確認對話框 → 送出 `DELETE /financial-assets/{uid}`，損益區資料不變）
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
-- [ ] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
+- [x] `npm run test -- --run src/components/assets/RealizedGainsSection.test.tsx src/components/assets/TradeHistoryList.test.tsx src/app/assets/page.test.tsx` 全綠（msw），測試名稱含情境編號：S130-13（summary 11 月 1,000、12 月 −10,000 → 畫面顯示全年 −9,000、兩個月份合計與三筆明細）、S130-14（切到 2025 → 顯示「這一年沒有賣出紀錄」、合計 0）、S130-15（刪最近一筆 → 送出 DELETE 並重新取得持股與損益）、S130-16（非最近一筆沒有刪除按鈕；後端回 409 時顯示「請先刪除這檔較新的成交」）、S130-17（刪除全部賣出那筆後持股清單重新出現該持股）、S130-19（刪除持股 → 確認對話框 → 送出 `DELETE /financial-assets/{uid}`，損益區資料不變）
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
 
 前端指令在 `node:<NODE_VERSION>-alpine` 容器內執行，同 `AGENTS.md § Build / Test / Lint`。
 

@@ -112,7 +112,7 @@ export interface NetWorthResponse {
 }
 
 const assetsApi = baseApi
-  .enhanceEndpoints({ addTagTypes: ['FinancialAsset', 'Liability', 'NetWorth', 'Transaction'] })
+  .enhanceEndpoints({ addTagTypes: ['FinancialAsset', 'Liability', 'NetWorth', 'Transaction', 'AssetTrade'] })
   .injectEndpoints({
     endpoints: (build) => ({
       listFinancialAssets: build.query<FinancialAssetListResponse, void>({
@@ -146,6 +146,18 @@ const assetsApi = baseApi
           { type: 'FinancialAsset' as const, id: financial_asset_uid },
           { type: 'FinancialAsset' as const, id: 'LIST' },
           { type: 'NetWorth' as const, id: 'SUMMARY' },
+        ],
+      }),
+      // 刪除持股（軟刪）：成交紀錄與已實現損益保留；data 恆為 null，不經 unwrapData。
+      // 成交紀錄的 has_removed_holding／deletable 會變，故一併 invalidate AssetTrade LIST。
+      deleteFinancialAsset: build.mutation<void, string>({
+        query: (financial_asset_uid) => ({ url: `financial-assets/${financial_asset_uid}`, method: 'DELETE' }),
+        transformResponse: () => undefined,
+        invalidatesTags: (_result, _error, financial_asset_uid) => [
+          { type: 'FinancialAsset' as const, id: financial_asset_uid },
+          { type: 'FinancialAsset' as const, id: 'LIST' },
+          { type: 'NetWorth' as const, id: 'SUMMARY' },
+          { type: 'AssetTrade' as const, id: 'LIST' },
         ],
       }),
       listLiabilities: build.query<LiabilityListResponse, void>({
@@ -223,6 +235,7 @@ export const {
   useListFinancialAssetsQuery,
   useCreateFinancialAssetMutation,
   useUpdateFinancialAssetMutation,
+  useDeleteFinancialAssetMutation,
   useListLiabilitiesQuery,
   useCreateLiabilityMutation,
   useUpdateLiabilityMutation,

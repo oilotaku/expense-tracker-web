@@ -9,6 +9,8 @@ import { AppShell } from '@/components/common/AppShell'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/StateBlocks'
 import { CurvedCard } from '@/components/common/CurvedCard'
 import { TradeFormDialog } from '@/components/assets/TradeFormDialog'
+import { RealizedGainsSection } from '@/components/assets/RealizedGainsSection'
+import { TradeHistoryList } from '@/components/assets/TradeHistoryList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import { useToast } from '@/hooks/useToast'
@@ -21,6 +23,7 @@ import {
   useListLiabilitiesQuery,
   useRepayLiabilityMutation,
   useUpdateFinancialAssetMutation,
+  useDeleteFinancialAssetMutation,
   type AssetType,
   type FinancialAssetResponse,
   type FundUnit,
@@ -580,6 +583,8 @@ interface FinancialAssetRowProps {
   asset: FinancialAssetResponse
   /** 點「賣出」時由清單開啟賣出對話框 */
   onSell: (asset: FinancialAssetResponse) => void
+  /** 點「刪除」時由清單開啟確認對話框 */
+  onRequestDelete: (asset: FinancialAssetResponse) => void
   /** 對比本金的漲跌幅（→ useGetNetWorthQuery，同一筆 uid 比對）；報價服務暫時不可用或本金
    * 為 null 時是 undefined/null，不顯示漲跌幅徽章，不當成 0%。 */
   gainPercent?: string | null
@@ -595,7 +600,7 @@ interface FinancialAssetRowProps {
  * `min-width: auto` 不會真的觸發，表格照樣把整頁撐寬；改用卡片（比照 `accounts/page.tsx` 的
  * `AccountCard` 網格）在所有螢幕寬度都用同一份垂直堆疊版面，天生不會有這個問題。
  */
-function FinancialAssetRow({ asset, onSell, gainPercent }: FinancialAssetRowProps): ReactNode {
+function FinancialAssetRow({ asset, onSell, onRequestDelete, gainPercent }: FinancialAssetRowProps): ReactNode {
   const { colorForGain } = usePriceColorPreference()
   const [updateFinancialAsset, { isLoading, error }] = useUpdateFinancialAssetMutation()
   const [isEditing, setIsEditing] = useState(false)
@@ -667,6 +672,14 @@ function FinancialAssetRow({ asset, onSell, gainPercent }: FinancialAssetRowProp
             className="flex h-11 w-11 shrink-0 items-center justify-center text-text-secondary hover:text-text-primary md:h-8 md:w-8"
           >
             <span aria-hidden="true">✎</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onRequestDelete(asset)}
+            aria-label={`刪除 ${asset.name}`}
+            className="min-h-11 min-w-11 rounded-md px-3 text-sm text-danger-700 hover:text-danger-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 can-hover:min-h-8"
+          >
+            刪除
           </button>
         </div>
       </div>
@@ -770,6 +783,18 @@ function FinancialAssetList(): ReactNode {
   )
   // 買入（無持股）與賣出（帶持股）共用同一個對話框；trade 為 null 表示關閉
   const [trade, setTrade] = useState<{ mode: 'buy' } | { mode: 'sell'; asset: FinancialAssetResponse } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<FinancialAssetResponse | null>(null)
+  const [deleteFinancialAsset, { isLoading: isDeleting }] = useDeleteFinancialAssetMutation()
+
+  async function handleConfirmDelete(): Promise<void> {
+    if (pendingDelete === null) return
+    try {
+      await deleteFinancialAsset(pendingDelete.financial_asset_uid).unwrap()
+    } catch {
+      // 刪除失敗維持既有清單顯示（同負債刪除慣例）
+    }
+    setPendingDelete(null)
+  }
 
   return (
     <CurvedCard>
@@ -803,12 +828,22 @@ function FinancialAssetList(): ReactNode {
                 key={asset.financial_asset_uid}
                 asset={asset}
                 onSell={(target) => setTrade({ mode: 'sell', asset: target })}
+                onRequestDelete={setPendingDelete}
                 gainPercent={gainPercentByUid.get(asset.financial_asset_uid)}
               />
             ))}
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`刪除「${pendingDelete?.name ?? ''}」？`}
+        description="成交紀錄與已實現損益會保留"
+        confirmLabel={isDeleting ? '刪除中…' : '刪除'}
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
       {trade !== null && (
         <TradeFormDialog
           open
@@ -1292,6 +1327,8 @@ export default function AssetsPage(): ReactNode {
           <RegisterHoldingsSection />
           <LiabilityForm />
           <FinancialAssetList />
+          <RealizedGainsSection />
+          <TradeHistoryList />
           <LiabilityList />
         </main>
       </AppShell>

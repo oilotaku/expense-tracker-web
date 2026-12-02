@@ -53,7 +53,10 @@ const deleteLiability = vi.fn()
 const useDeleteLiabilityMutation = vi.fn()
 const useListLiabilitiesQuery = vi.fn()
 const useGetNetWorthQuery = vi.fn()
+const deleteFinancialAsset = vi.fn()
+const useDeleteFinancialAssetMutation = vi.fn()
 vi.mock('@/lib/api/assetsApi', () => ({
+  useDeleteFinancialAssetMutation: () => useDeleteFinancialAssetMutation(),
   useCreateFinancialAssetMutation: () => useCreateFinancialAssetMutation(),
   useUpdateFinancialAssetMutation: () => useUpdateFinancialAssetMutation(),
   useListFinancialAssetsQuery: () => useListFinancialAssetsQuery(),
@@ -66,7 +69,13 @@ vi.mock('@/lib/api/assetsApi', () => ({
 
 const buyAsset = vi.fn()
 const sellAsset = vi.fn()
+const useListAssetTradesQuery = vi.fn()
+const useGetRealizedSummaryQuery = vi.fn()
+const deleteAssetTrade = vi.fn()
 vi.mock('@/lib/api/assetTradesApi', () => ({
+  useListAssetTradesQuery: (arg?: unknown) => useListAssetTradesQuery(arg),
+  useGetRealizedSummaryQuery: (year: number) => useGetRealizedSummaryQuery(year),
+  useDeleteAssetTradeMutation: () => [deleteAssetTrade, { isLoading: false, error: undefined }],
   useBuyAssetMutation: () => [buyAsset, { isLoading: false, error: undefined }],
   useSellAssetMutation: () => [sellAsset, { isLoading: false, error: undefined }],
 }))
@@ -108,6 +117,23 @@ const METAL_ASSET = {
   input_unit: '錢',
   base_quantity: '5.0000',
   principal_amount: null,
+}
+
+const SOLD_TRADE = {
+  asset_trade_uid: 't1',
+  financial_asset_uid: 'a1',
+  account_uid: 'acc',
+  asset_type: 'stock',
+  asset_name: '鴻海',
+  side: 'sell',
+  trade_date: '2026-12-01',
+  input_quantity: '7.0000',
+  input_unit: '股',
+  amount: '15000.00',
+  cost: '18000.00',
+  realized_gain: '-3000.00',
+  has_removed_holding: false,
+  deletable: false,
 }
 
 const LIABILITY = {
@@ -172,6 +198,26 @@ describe('AssetsPage', () => {
       error: undefined,
     })
     useGetNetWorthQuery.mockReset().mockReturnValue({ data: undefined, isLoading: false, error: undefined })
+    deleteFinancialAsset.mockReset().mockReturnValue({ unwrap: () => Promise.resolve(undefined) })
+    useDeleteFinancialAssetMutation.mockReset().mockReturnValue([
+      deleteFinancialAsset,
+      { isLoading: false, error: undefined },
+    ])
+    deleteAssetTrade.mockReset()
+    useListAssetTradesQuery.mockReset().mockReturnValue({
+      data: { items: [SOLD_TRADE], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    useGetRealizedSummaryQuery.mockReset().mockReturnValue({
+      data: {
+        year: 2026,
+        total: '-3000.00',
+        months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, total: i === 11 ? '-3000.00' : '0.00' })),
+      },
+      isLoading: false,
+      error: undefined,
+    })
 
     useListAccountOptionsQuery.mockReset().mockReturnValue({ data: [] })
     useListCategoryOptionsQuery.mockReset().mockReturnValue({ data: [] })
@@ -696,5 +742,24 @@ describe('AssetsPage', () => {
 
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/目前持有 2 張/)).toBeInTheDocument()
+  })
+
+  it('S130-19 刪除持股：確認對話框說明成交紀錄會保留，確認後送出刪除，損益區資料不變', async () => {
+    render(<AssetsPage />)
+    const totalBefore = screen.getByTestId('realized-year-total').textContent
+    expect(totalBefore).toContain('3,000')
+
+    fireEvent.click(screen.getByRole('button', { name: '刪除 台積電' }))
+    await waitFor(() =>
+      expect(screen.getByText('成交紀錄與已實現損益會保留')).toBeInTheDocument(),
+    )
+    expect(deleteFinancialAsset).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '刪除' }))
+    })
+
+    expect(deleteFinancialAsset).toHaveBeenCalledWith('a1')
+    expect(screen.getByTestId('realized-year-total').textContent).toBe(totalBefore)
+    expect(await screen.findByRole('list', { name: '賣出明細' })).toBeInTheDocument()
   })
 })
