@@ -8,6 +8,7 @@ import { AuthGuard } from '@/components/AuthGuard'
 import { AppShell } from '@/components/common/AppShell'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/StateBlocks'
 import { CurvedCard } from '@/components/common/CurvedCard'
+import { TradeFormDialog } from '@/components/assets/TradeFormDialog'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import { useToast } from '@/hooks/useToast'
@@ -577,6 +578,8 @@ function unitOptionsFor(
 
 interface FinancialAssetRowProps {
   asset: FinancialAssetResponse
+  /** 點「賣出」時由清單開啟賣出對話框 */
+  onSell: (asset: FinancialAssetResponse) => void
   /** 對比本金的漲跌幅（→ useGetNetWorthQuery，同一筆 uid 比對）；報價服務暫時不可用或本金
    * 為 null 時是 undefined/null，不顯示漲跌幅徽章，不當成 0%。 */
   gainPercent?: string | null
@@ -592,7 +595,7 @@ interface FinancialAssetRowProps {
  * `min-width: auto` 不會真的觸發，表格照樣把整頁撐寬；改用卡片（比照 `accounts/page.tsx` 的
  * `AccountCard` 網格）在所有螢幕寬度都用同一份垂直堆疊版面，天生不會有這個問題。
  */
-function FinancialAssetRow({ asset, gainPercent }: FinancialAssetRowProps): ReactNode {
+function FinancialAssetRow({ asset, onSell, gainPercent }: FinancialAssetRowProps): ReactNode {
   const { colorForGain } = usePriceColorPreference()
   const [updateFinancialAsset, { isLoading, error }] = useUpdateFinancialAssetMutation()
   const [isEditing, setIsEditing] = useState(false)
@@ -648,14 +651,24 @@ function FinancialAssetRow({ asset, gainPercent }: FinancialAssetRowProps): Reac
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={startEdit}
-          aria-label={`編輯 ${asset.name}`}
-          className="flex h-11 w-11 shrink-0 items-center justify-center text-text-secondary hover:text-text-primary md:h-8 md:w-8"
-        >
-          <span aria-hidden="true">✎</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onSell(asset)}
+            aria-label={`賣出 ${asset.name}`}
+            className="min-h-11 min-w-11 rounded-md px-3 text-sm text-primary-600 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 can-hover:min-h-8"
+          >
+            賣出
+          </button>
+          <button
+            type="button"
+            onClick={startEdit}
+            aria-label={`編輯 ${asset.name}`}
+            className="flex h-11 w-11 shrink-0 items-center justify-center text-text-secondary hover:text-text-primary md:h-8 md:w-8"
+          >
+            <span aria-hidden="true">✎</span>
+          </button>
+        </div>
       </div>
     )
   }
@@ -755,11 +768,22 @@ function FinancialAssetList(): ReactNode {
   const gainPercentByUid = new Map(
     (netWorth?.assets ?? []).map((item) => [item.financial_asset_uid, item.gain_percent]),
   )
+  // 買入（無持股）與賣出（帶持股）共用同一個對話框；trade 為 null 表示關閉
+  const [trade, setTrade] = useState<{ mode: 'buy' } | { mode: 'sell'; asset: FinancialAssetResponse } | null>(null)
 
   return (
     <CurvedCard>
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-text-primary">金融資產清單</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-text-primary">金融資產清單</h2>
+          <button
+            type="button"
+            onClick={() => setTrade({ mode: 'buy' })}
+            className="min-h-11 min-w-11 rounded-md bg-primary-600 px-4 font-medium text-text-inverse hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 can-hover:min-h-8"
+          >
+            買入
+          </button>
+        </div>
         {isLoading && <LoadingState />}
         {error && (
           <ErrorState
@@ -770,7 +794,7 @@ function FinancialAssetList(): ReactNode {
           />
         )}
         {!isLoading && !error && items.length === 0 && (
-          <EmptyState title="尚未新增任何金融資產" description="用上方表單登記持股或貴金屬，淨資產才會算進去" />
+          <EmptyState title="尚未新增任何金融資產" description="用「買入」或上方「登錄已持有的部位」登記持股或貴金屬，淨資產才會算進去" />
         )}
         {!isLoading && !error && items.length > 0 && (
           <div className="flex flex-col gap-2">
@@ -778,12 +802,21 @@ function FinancialAssetList(): ReactNode {
               <FinancialAssetRow
                 key={asset.financial_asset_uid}
                 asset={asset}
+                onSell={(target) => setTrade({ mode: 'sell', asset: target })}
                 gainPercent={gainPercentByUid.get(asset.financial_asset_uid)}
               />
             ))}
           </div>
         )}
       </section>
+      {trade !== null && (
+        <TradeFormDialog
+          open
+          mode={trade.mode}
+          asset={trade.mode === 'sell' ? trade.asset : undefined}
+          onClose={() => setTrade(null)}
+        />
+      )}
     </CurvedCard>
   )
 }
@@ -1220,16 +1253,43 @@ function LiabilityList(): ReactNode {
   )
 }
 
+// 原「新增持股」：只登錄已持有的部位（寫入持股與本金），不經過帳戶；新買入請用金融資產清單的「買入」
+function RegisterHoldingsSection(): ReactNode {
+  const [expanded, setExpanded] = useState(true)
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls="register-holdings-forms"
+          onClick={() => setExpanded((value) => !value)}
+          className="flex min-h-11 items-center justify-between gap-2 rounded-md text-left text-lg font-semibold text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        >
+          登錄已持有的部位
+          <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+        </button>
+        <p className="text-sm text-text-secondary">不會動到帳戶餘額。要從帳戶付款買入，請用下方金融資產清單的「買入」。</p>
+      </div>
+      {expanded && (
+        <div id="register-holdings-forms" className="flex flex-col gap-10">
+          <StockAssetForm />
+          <UsStockAssetForm />
+          <FundAssetForm />
+          <MetalAssetForm />
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function AssetsPage(): ReactNode {
   return (
     <AuthGuard>
       <AppShell>
         <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-10 bg-bg p-6">
           <h1 className="text-2xl font-bold text-text-primary md:text-3xl">資產 / 負債</h1>
-          <StockAssetForm />
-          <UsStockAssetForm />
-          <FundAssetForm />
-          <MetalAssetForm />
+          <RegisterHoldingsSection />
           <LiabilityForm />
           <FinancialAssetList />
           <LiabilityList />

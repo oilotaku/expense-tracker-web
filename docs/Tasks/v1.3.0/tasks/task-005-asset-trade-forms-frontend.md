@@ -1,7 +1,7 @@
 ---
 id: task-005
 title: 資產頁買入與賣出表單（前端）
-status: in_progress
+status: done
 parallel: true
 depends_on: [task-002]
 affected_files:
@@ -28,9 +28,9 @@ rules: [rules/10-frontend/00-overview.md, rules/10-frontend/02-api-and-state.md,
 
 ## Acceptance
 
-- [ ] `npm run test -- --run src/lib/api/assetTradesApi.test.ts src/components/assets/TradeFormDialog.test.tsx src/app/assets/page.test.tsx` 全綠（msw 模擬 API），測試名稱含情境編號：S130-01（買入送出的 body 正確、成功後關閉並觸發持股與帳戶重新取得）、S130-03（帳戶下拉沒有日幣帳戶）、S130-04（賣 7 股時畫面預估成本 18,000、損益 −3,000；送出後顯示後端回傳的損益）、S130-05（全部賣出後顯示「已移除」提示）、S130-07（後端回 422 → 錯誤訊息出現在表單內、對話框不關閉）、S130-18（「登錄已持有的部位」按鈕存在且說明文字含「不會動到帳戶餘額」）
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
-- [ ] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
+- [x] `npm run test -- --run src/lib/api/assetTradesApi.test.ts src/components/assets/TradeFormDialog.test.tsx src/app/assets/page.test.tsx` 全綠（msw 模擬 API），測試名稱含情境編號：S130-01（買入送出的 body 正確、成功後關閉並觸發持股與帳戶重新取得）、S130-03（帳戶下拉沒有日幣帳戶）、S130-04（賣 7 股時畫面預估成本 18,000、損益 −3,000；送出後顯示後端回傳的損益）、S130-05（全部賣出後顯示「已移除」提示）、S130-07（後端回 422 → 錯誤訊息出現在表單內、對話框不關閉）、S130-18（「登錄已持有的部位」按鈕存在且說明文字含「不會動到帳戶餘額」）
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
 
 前端指令在 `node:<NODE_VERSION>-alpine` 容器內執行，同 `AGENTS.md § Build / Test / Lint`。
 

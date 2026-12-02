@@ -64,6 +64,13 @@ vi.mock('@/lib/api/assetsApi', () => ({
   useGetNetWorthQuery: () => useGetNetWorthQuery(),
 }))
 
+const buyAsset = vi.fn()
+const sellAsset = vi.fn()
+vi.mock('@/lib/api/assetTradesApi', () => ({
+  useBuyAssetMutation: () => [buyAsset, { isLoading: false, error: undefined }],
+  useSellAssetMutation: () => [sellAsset, { isLoading: false, error: undefined }],
+}))
+
 // LiabilityRecurringSection（負債定期還款）用到的 hooks，同上一律直接 mock 回傳值
 const useListAccountOptionsQuery = vi.fn()
 const useListCategoryOptionsQuery = vi.fn()
@@ -646,5 +653,48 @@ describe('AssetsPage', () => {
     })
 
     expect(deleteRecurringRule).toHaveBeenCalledExactlyOnceWith('r1')
+  })
+
+  it('S130-18 「登錄已持有的部位」按鈕存在且說明文字含「不會動到帳戶餘額」', () => {
+    render(<AssetsPage />)
+
+    expect(screen.getByRole('button', { name: '登錄已持有的部位' })).toBeInTheDocument()
+    expect(screen.getByText(/不會動到帳戶餘額/)).toBeInTheDocument()
+  })
+
+  it('S130-18 登錄已持有的部位可收合與展開既有的新增持股表單', () => {
+    render(<AssetsPage />)
+    const toggle = screen.getByRole('button', { name: '登錄已持有的部位' })
+
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('heading', { name: '新增股票持股' })).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByRole('heading', { name: '新增股票持股' })).toBeInTheDocument()
+  })
+
+  it('S130-01 金融資產區有「買入」按鈕，點擊開啟買入對話框且帳戶只列 TWD', () => {
+    useListAccountOptionsQuery.mockReturnValue({
+      data: [
+        { account_uid: 'a-twd', name: '郵局', balance: '1.00', currency: 'TWD' },
+        { account_uid: 'a-jpy', name: '日幣戶', balance: '1.00', currency: 'JPY' },
+      ],
+    })
+    render(<AssetsPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: '買入' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('option', { name: /郵局/ })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('option', { name: /日幣戶/ })).not.toBeInTheDocument()
+  })
+
+  it('S130-04 每筆持股有「賣出 {名稱}」按鈕，開啟後帶入持股與目前持有數量', () => {
+    render(<AssetsPage />)
+
+    expect(screen.getByRole('button', { name: '賣出 黃金' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '賣出 台積電' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/目前持有 2 張/)).toBeInTheDocument()
   })
 })
