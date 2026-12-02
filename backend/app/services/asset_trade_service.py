@@ -272,6 +272,14 @@ class AssetTradeService:
             trade = await self.trade_repo.find_by_asset_trade_uid(asset_trade_uid, user_uid)
             if trade is None:
                 raise NotFoundError(_TRADE_NOT_FOUND)
+            current = await self.asset_repo.find_by_financial_asset_uid_including_deleted(
+                trade.financial_asset_uid, user_uid
+            )
+            if current is None:
+                raise NotFoundError(_TRADE_NOT_FOUND)
+            # 鎖的順序同買入：代號鎖 → 持股 → 帳戶。撤回全部賣出會恢復持股，要和同代號的新買入
+            # 互斥，「是否已有同代號持股」的判斷才可靠（AD-023）
+            await self.trade_repo.lock_symbol(user_uid, current.asset_type, current.name)
             # 先鎖持股再判斷「最近一筆」：同一持股的買賣／刪除都排在這把鎖後面
             asset = await self.asset_repo.find_by_financial_asset_uid_including_deleted(
                 trade.financial_asset_uid, user_uid, for_update=True
@@ -299,6 +307,9 @@ class AssetTradeService:
         if trade.has_removed_holding:
             if not asset.is_deleted:
                 raise ConflictError("持股狀態已變更，無法還原這筆賣出")
+            # 賣光後又買了同代號會建立新持股；再恢復舊持股就有兩筆同名持股（AD-023）
+            if await self.asset_repo.find_active_by_name(user_uid, asset.asset_type, asset.name):
+                raise ConflictError("已有同代號的持股，請先刪除之後的買入再刪這筆賣出")
             restored_input, restored_unit = quantity_in_unit(
                 asset_type, asset.input_unit, trade.base_quantity
             )

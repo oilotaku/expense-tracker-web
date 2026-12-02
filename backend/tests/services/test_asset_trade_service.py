@@ -721,6 +721,30 @@ async def test_buy_new_holding_ignores_trades_of_previously_removed_holding(
     assert result.trade.trade_date == date(2026, 12, 1)
 
 
+async def test_delete_full_sell_rejected_when_same_symbol_bought_again(
+    db: AsyncSession,
+) -> None:
+    # AD-023：賣光後又買了同代號（建立新持股），撤回那筆全部賣出若照常恢復舊持股，會出現兩筆同名持股
+    user_uid = await _make_user(db)
+    account_uid = await _make_account(db, user_uid, "50000")
+    old_uid = await _make_holding(db, user_uid, "2330", "10", "股", "10", "10000")
+    sold = await _sell(db, user_uid, account_uid, old_uid, "10", "股", "12000")
+    rebought = await _buy(db, user_uid, account_uid, "2330", "3", "股", "3500")
+    new_uid = rebought.asset.financial_asset_uid
+    assert new_uid != old_uid
+
+    with pytest.raises(AppError) as exc:
+        await _service(db).delete(user_uid=user_uid, asset_trade_uid=sold.trade.asset_trade_uid)
+
+    assert exc.value.status_code == 409
+    assert "同代號" in exc.value.detail
+    assert (await _holding(db, old_uid))[4] is True
+    assert await _holding(db, new_uid) == (Decimal("3"), Decimal("3"), "股", Decimal("3500"), False)
+    assert [h.name for h in await _active_holdings(db, user_uid)].count("2330") == 1
+    assert await _balance(db, account_uid) == Decimal("58500")
+    assert await _trade_row(db, sold.trade.asset_trade_uid) == (False, Decimal("2000"))
+
+
 # ---------------------------------------------------------------- 併發（S130-20）
 
 
