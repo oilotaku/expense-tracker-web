@@ -89,3 +89,14 @@
 - **修正**: `GainText` 改用 `usePriceColorPreference().colorForGain`，0 維持中性色；測試補預設紅漲綠跌與切換綠漲紅跌兩條。成交紀錄、交易清單的買賣列是現金流方向（買入支出、賣出收入），維持收支色不變。
 - **rule**: NONE
 - **後續**: 無。
+
+## §9 — 文件與測試寫入真實財務資料與帳號識別字（harness-scan AD-021）
+
+- **time**: 2026-12-02T21:30:00+08:00
+- **commit**: 見本節所在 commit（文件與測試的替換以改寫本分支未推送歷史完成，沒有獨立 commit）
+- **files**: `docs/Tasks/v1.3.0/`（propose、tasks、task-001/002/004/005/006/008/010）、`backend/tests/{api/test_asset_trades,scripts/test_convert_legacy_trades,services/test_asset_trade_service}.py`、`frontend/e2e/asset-trades.spec.ts`、`frontend/src/{app/assets/page,components/assets/RealizedGainsSection,components/assets/TradeFormDialog,components/assets/TradeHistoryList,lib/api/assetTradesApi}.test.*`、`ios/Tests/LogicTests/{TradeInputTests,TransactionKindTests}.swift`、`ios/ExpenseTracker/Core/Logic/TradeInput.swift`、`docs/Tasks/v1.1.0/tasks/task-038-user-last-login-tracking.md`
+- **問題**: repo 為公開，本版 propose、tasks、測試資料用了正式庫的登入帳號、另一位使用者的帳號與持股、真實持股名稱與代號、真實成交金額與損益、銀行帳戶名稱；main 既有 v1.1.0 task-038 也寫了另一位使用者的信箱（2026-09-11 起已公開）。
+- **根因**: orchestrator 代寫規格時直接拿正式庫查到的資料當情境與舊資料轉換的對照，沒有區分「要給 repo 的情境」與「只在本機用的實際對照」。
+- **修正**: 情境與測試改為一組虛構值（持股名稱、代號、帳戶名、金額整組替換，維持平均成本、損益與合計之間的算術關係）；舊資料轉換的實際對照與預期值移到維運紀錄，規格只寫流程；改寫本分支所有未推送 commit，讓原始內容不進公開歷史（改寫前留本機備份分支，不推送）。task-038 該行改為「某位使用者」。
+- **rule**: NONE（建議 `/harness-reflect` 評估是否新增規則：文件與測試只用虛構資料，推送前比對正式資料關鍵字）
+- **後續**: main 既有那一行的歷史仍在公開 repo，是否改寫已公開歷史由使用者決定。
