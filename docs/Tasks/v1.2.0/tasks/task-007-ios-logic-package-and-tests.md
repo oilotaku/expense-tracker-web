@@ -41,7 +41,7 @@ iOS 不在 harness 技術棧內，本 task 只適用核心規則（commit 格式
 - [x] 另含：伺服器位址整理三案；金額四捨五入到小數兩位的邊界（第三位為 5）
 - [x] `grep -rnE "^import (SwiftUI|UIKit|Combine)" ios/ExpenseTracker/Core/Logic` 無結果
 - [x] `git status --porcelain ios` 在跑完 `swift test` 後乾淨（`.build/` 已忽略）
-- [ ] App 是否仍能編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）
+- [x] App 是否仍能編譯列為手動步驟：推分支後由 GitHub Actions `ios-build.yml` 驗證（推送需使用者同意）
 
 ## 必讀檔（Just-in-time）
 

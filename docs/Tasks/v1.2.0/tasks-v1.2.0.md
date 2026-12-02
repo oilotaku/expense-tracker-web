@@ -1,6 +1,6 @@
 # Tasks v1.2.0 — expense-tracker-web
 
-> 狀態：進行中（已完成 9/9；待收口：`/harness-scan`、`/harness-reflect`、iOS 於 GitHub Actions 編譯驗證、合併與部署由使用者同意）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：已完成（9/9；2026-12-02 合併進 main。部署後的驗證與手測見「收口清單」）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 - **來源**：`propose-v1.2.0.md`（Approved，使用者 2026-12-01 確認；同日同意拆任務並開工）
 - **更新**：2026-12-01
@@ -28,7 +28,7 @@
 ## 收口清單（task 已 done，下列手動驗收尚未完成，全部完成才算發版）
 
 - [x] `/harness-scan` 指出的修正併入（scan-261201153126：AD-012、AD-013、AD-016、AD-017 → `fixed.md` §3~§6）
-- [ ] 推分支後 GitHub Actions：`ci.yml` 全綠（含新 job `ios-logic-test`）、`ios-build.yml` 編譯 App 成功（task-007、task-008；推送需使用者同意）
+- [x] 推分支後 GitHub Actions（2026-12-02）：`ios-build.yml` 編譯 App 成功；`ci.yml` 的測試、掃描與 `ios-logic-test` 全綠，僅 `secret-scan` 失敗——手動觸發會掃完整歷史，命中 2026-09-10 舊提交裡的常數名稱（誤判，非本版引入；推送到 main 時只掃新提交）
 - [x] 以正式庫備份的副本演練 migration 與第一次排程，確認產生 0 筆非預期交易（2026-12-01：17 條規則回填 8 條今天、9 條昨天；模擬 35 天每條各 1 筆、當天 0 筆、疑似重複 0 筆；S120-05）
 - [ ] 部署（排在當天 01:00 排程之後，部署前備份）後對正式站執行 `frontend/e2e/transactions-load-more.spec.ts` 全綠（task-006）
 - [ ] 部署後隔天 01:00 排程：檢查產生筆數，確認沒有 `recurring_due_dates_skipped_beyond_backfill_window` warning
