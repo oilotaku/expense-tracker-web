@@ -70,9 +70,9 @@ describe('NetWorthCard', () => {
     )
 
     expect(screen.getByText('現金')).toBeInTheDocument()
-    expect(screen.getByText('12000.00 TWD')).toBeInTheDocument()
+    expect(screen.getByText('12,000 TWD')).toBeInTheDocument()
     expect(screen.getByText('銀行')).toBeInTheDocument()
-    expect(screen.getByText('61000.00 TWD')).toBeInTheDocument()
+    expect(screen.getByText('61,000 TWD')).toBeInTheDocument()
 
     expect(screen.getByText('總資產')).toBeInTheDocument()
     expect(screen.getByText('NT$150,000')).toBeInTheDocument()
@@ -118,7 +118,7 @@ describe('NetWorthCard', () => {
     expect(screen.getByText('100.00 USD')).toBeInTheDocument()
     expect(screen.getByText('≈ NT$3,150')).toBeInTheDocument()
     // TWD 帳戶（現金）本身就是 TWD 金額，不需要也不會出現額外的換算顯示
-    expect(screen.getByText('12000.00 TWD')).toBeInTheDocument()
+    expect(screen.getByText('12,000 TWD')).toBeInTheDocument()
     expect(screen.queryByText('≈ NT$12,000')).not.toBeInTheDocument()
   })
 

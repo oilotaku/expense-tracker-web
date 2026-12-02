@@ -34,11 +34,8 @@ struct ServerSetupView: View {
     private func save() async {
         checking = true
         defer { checking = false }
-        var u = url.trimmingCharacters(in: .whitespaces)
         // http is allowed (e.g. DDNS:3000 from outside); the server must not set Secure cookies then
-        let lower = u.lowercased()
-        if !lower.hasPrefix("https://") && !lower.hasPrefix("http://") { u = "https://" + u }
-        while u.hasSuffix("/") { u.removeLast() }
+        let u = ServerAddress.normalize(url)
         let previous = state.serverURL
         state.serverURL = u
         do {

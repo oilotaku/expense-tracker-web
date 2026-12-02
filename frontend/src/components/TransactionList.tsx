@@ -24,10 +24,11 @@ import {
   type AccountOption,
   type CategoryOption,
   type NonTransferType,
+  type TransactionListFilter,
   type TransactionResponse,
   type TransactionType,
 } from '@/lib/api/transactionsApi'
-import { transactionAmountSign } from '@/utils/format'
+import { formatMoney, transactionAmountSign } from '@/utils/format'
 import { formatDate } from '@/utils/datetime'
 
 // 顯示時區固定 Asia/Taipei、全年 +08:00 無 DST（→ CORE-041）；期間篩選的 <input type="date">
@@ -331,8 +332,8 @@ function TransactionTableRow({
         </div>
       </td>
       <td className="p-2 text-text-primary">{transaction.description}</td>
-      <td className={`p-2 font-semibold ${amountColor}`}>
-        {transaction.amount} {currency}
+      <td className={`p-2 font-semibold tabular-nums ${amountColor}`}>
+        {formatMoney(transaction.amount, currency)} {currency}
       </td>
       <td className="p-2 text-text-primary">{TRANSACTION_TYPE_LABEL[transaction.transaction_type]}</td>
       <td className="p-2 text-text-primary">{accountName}</td>
@@ -378,7 +379,7 @@ function TransactionCard({
         : 'text-text-primary'
 
   const typeLabel = TRANSACTION_TYPE_LABEL[transaction.transaction_type]
-  const signedAmount = `${transactionAmountSign(transaction.transaction_type)}${transaction.amount}`
+  const signedAmount = `${transactionAmountSign(transaction.transaction_type)}${formatMoney(transaction.amount, currency)}`
   const description = transaction.description || '（無明細）'
 
   // 編輯與刪除是兩顆並列的獨立按鈕（卡片本身不再是 role=button，避免按鈕裡包按鈕讓讀屏無法單獨操作刪除）。
@@ -425,6 +426,41 @@ function TransactionCard({
   )
 }
 
+const PAGE_SIZE = 50
+
+interface ExtraPageRowsProps {
+  args: TransactionListFilter
+  variant: 'table' | 'cards'
+  renderItem: (transaction: TransactionResponse) => ReactNode
+}
+
+/** 第 2 頁起的列：自己查詢該頁（offset 不同的獨立快取項目），資料不進父層 state。 */
+function ExtraPageRows({ args, variant, renderItem }: ExtraPageRowsProps): ReactNode {
+  // currentData 只對應目前參數；data 在參數改變、新資料未回來時仍是上一組結果（AD-016）。
+  const { currentData, isLoading, error, refetch } = useListTransactionsQuery(args)
+  const showLoading = isLoading || (currentData === undefined && !error)
+  if (showLoading || error) {
+    const block = showLoading ? (
+      <LoadingState rows={2} />
+    ) : (
+      <ErrorState
+        message={getErrorMessage(error)}
+        onRetry={() => {
+          void refetch()
+        }}
+      />
+    )
+    return variant === 'table' ? (
+      <tr>
+        <td colSpan={7}>{block}</td>
+      </tr>
+    ) : (
+      block
+    )
+  }
+  return <>{(currentData?.items ?? []).map(renderItem)}</>
+}
+
 export function TransactionList(): ReactNode {
   const [filters, setFilters] = useState<TransactionFiltersValue>(EMPTY_FILTERS)
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
@@ -433,17 +469,36 @@ export function TransactionList(): ReactNode {
 
   const { data: categories } = useListCategoryOptionsQuery()
   const { data: accounts } = useListAccountOptionsQuery()
+  // 載入更多：每一頁是獨立的 RTK Query 快取項目（同篩選、不同 offset）。第一頁由本元件查詢，
+  // 之後每一頁由 <ExtraPageRows> 各自查詢；元件只記「載了幾頁」，不複製 items，所以
+  // 編輯 / 刪除 / 新增使 Transaction LIST tag 失效時，每個已載入的頁面都會各自重新抓取；
+  // 重抓完成前，頁與頁之間可能短暫重複或缺一列，全部完成後一致。篩選條件一變，頁數歸 1（以篩選條件為 key，免 effect）。
+  const [pageState, setPageState] = useState({ key: '', pages: 1 })
+  const baseArgs = useMemo<TransactionListFilter>(
+    () => ({
+      category_uid: filters.categoryUid || undefined,
+      account_uid: filters.accountUid || undefined,
+      transaction_type: filters.transactionType ? (filters.transactionType as TransactionType) : undefined,
+      date_from: filters.dateFrom ? dateFromStartOfDayIso(filters.dateFrom) : undefined,
+      date_to: filters.dateTo ? dateToEndOfDayIso(filters.dateTo) : undefined,
+      limit: PAGE_SIZE,
+    }),
+    [filters],
+  )
+  const filterKey = JSON.stringify(baseArgs)
+  const pages = pageState.key === filterKey ? pageState.pages : 1
+
+  // 用 currentData：篩選條件改變、新查詢未回來時為 undefined，顯示載入狀態而非上一個條件的列（AD-016）。
   const {
-    data,
-    isLoading,
+    currentData: data,
+    isLoading: isInitialLoading,
     error: listError,
     refetch: refetchList,
-  } = useListTransactionsQuery({
-    category_uid: filters.categoryUid || undefined,
-    date_from: filters.dateFrom ? dateFromStartOfDayIso(filters.dateFrom) : undefined,
-    date_to: filters.dateTo ? dateToEndOfDayIso(filters.dateTo) : undefined,
-    limit: 100,
-  })
+  } = useListTransactionsQuery({ ...baseArgs, offset: 0 })
+  const isLoading = isInitialLoading || (data === undefined && !listError)
+  const items = data?.items ?? []
+  const total = data?.total ?? 0
+  const hasMore = pages * PAGE_SIZE < total
 
   const [updateTransaction] = useUpdateTransactionMutation()
   const [deleteTransaction, { isLoading: isDeletingTransaction }] = useDeleteTransactionMutation()
@@ -468,18 +523,37 @@ export function TransactionList(): ReactNode {
     [accounts],
   )
 
-  // 帳戶 / 類型篩選在後端 GET /transactions 查詢參數未支援（backend/app/schemas/transaction.py
-  // 的 TransactionListFilter 只有 category_uid/date_from/date_to），故在已回傳的頁面內容中就地
-  // 過濾；已知限制：符合條件的交易若不在當前分頁內就不會顯示，超出本 task 授權範圍（不可修改
-  // backend），已在任務回報中一併說明。
-  const items = useMemo(() => {
-    const all = data?.items ?? []
-    return all.filter(
-      (transaction) =>
-        (!filters.accountUid || transaction.account_uid === filters.accountUid) &&
-        (!filters.transactionType || transaction.transaction_type === filters.transactionType),
+  const extraOffsets = Array.from({ length: pages - 1 }, (_, i) => (i + 1) * PAGE_SIZE)
+
+  function renderRow(transaction: TransactionResponse): ReactNode {
+    return (
+      <TransactionTableRow
+        key={transaction.transaction_uid}
+        transaction={transaction}
+        categoryName={categoryDisplayName(transaction, categoryNameByUid)}
+        categoryIcon={transactionIcon(transaction, categoryByUid)}
+        accountName={accountDisplayName(transaction, accountNameByUid)}
+        currency={amountCurrency(transaction, accountCurrencyByUid)}
+        onEdit={setEditingTransaction}
+        onDelete={setDeletingTransaction}
+      />
     )
-  }, [data, filters.accountUid, filters.transactionType])
+  }
+
+  function renderCard(transaction: TransactionResponse): ReactNode {
+    return (
+      <TransactionCard
+        key={transaction.transaction_uid}
+        transaction={transaction}
+        categoryName={categoryDisplayName(transaction, categoryNameByUid)}
+        categoryIcon={transactionIcon(transaction, categoryByUid)}
+        accountName={accountDisplayName(transaction, accountNameByUid)}
+        currency={amountCurrency(transaction, accountCurrencyByUid)}
+        onEdit={setEditingTransaction}
+        onDelete={setDeletingTransaction}
+      />
+    )
+  }
 
   async function handleEditSubmit(values: TransactionFormValues): Promise<void> {
     if (!editingTransaction) return
@@ -620,16 +694,13 @@ export function TransactionList(): ReactNode {
                 </tr>
               </thead>
               <tbody>
-                {items.map((transaction) => (
-                  <TransactionTableRow
-                    key={transaction.transaction_uid}
-                    transaction={transaction}
-                    categoryName={categoryDisplayName(transaction, categoryNameByUid)}
-                    categoryIcon={transactionIcon(transaction, categoryByUid)}
-                    accountName={accountDisplayName(transaction, accountNameByUid)}
-                    currency={amountCurrency(transaction, accountCurrencyByUid)}
-                    onEdit={setEditingTransaction}
-                    onDelete={setDeletingTransaction}
+                {items.map((transaction) => renderRow(transaction))}
+                {extraOffsets.map((offset) => (
+                  <ExtraPageRows
+                    key={offset}
+                    args={{ ...baseArgs, offset }}
+                    variant="table"
+                    renderItem={renderRow}
                   />
                 ))}
               </tbody>
@@ -637,19 +708,26 @@ export function TransactionList(): ReactNode {
           </div>
 
           <div className="flex flex-col gap-3 lg:hidden">
-            {items.map((transaction) => (
-              <TransactionCard
-                key={transaction.transaction_uid}
-                transaction={transaction}
-                categoryName={categoryDisplayName(transaction, categoryNameByUid)}
-                categoryIcon={transactionIcon(transaction, categoryByUid)}
-                accountName={accountDisplayName(transaction, accountNameByUid)}
-                currency={amountCurrency(transaction, accountCurrencyByUid)}
-                onEdit={setEditingTransaction}
-                onDelete={setDeletingTransaction}
+            {items.map((transaction) => renderCard(transaction))}
+            {extraOffsets.map((offset) => (
+              <ExtraPageRows
+                key={offset}
+                args={{ ...baseArgs, offset }}
+                variant="cards"
+                renderItem={renderCard}
               />
             ))}
           </div>
+
+          {hasMore && (
+            <button
+              type="button"
+              onClick={() => setPageState({ key: filterKey, pages: pages + 1 })}
+              className="min-h-11 min-w-11 self-center rounded-md border border-border px-6 text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              載入更多
+            </button>
+          )}
         </>
       )}
 

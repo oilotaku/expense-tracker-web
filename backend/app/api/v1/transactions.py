@@ -150,9 +150,11 @@ async def list_transactions(
     repo = TransactionRepository(db)
     transactions, total = await repo.list_by_user_uid(
         current_user.user_uid,
+        account_uid=filters.account_uid,
         category_uid=filters.category_uid,
         date_from=filters.date_from,
         date_to=filters.date_to,
+        transaction_type=filters.transaction_type,
         limit=filters.limit,
         offset=filters.offset,
     )

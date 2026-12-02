@@ -295,6 +295,64 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('link', { name: '查看全部 →' })).toHaveAttribute('href', '/transactions')
   })
 
+  describe('最近交易的轉帳方向（S120-10）', () => {
+    const ACCOUNTS_WITH_BANK = {
+      items: [
+        ...ACCOUNTS.items,
+        { account_uid: 'a-bank', name: '銀行', balance: '50000.00', currency: 'TWD', color: '#3366CC', icon: 'bank' },
+      ],
+      total: 2,
+    }
+
+    function transferRow(
+      uid: string,
+      accountUid: string,
+      direction: 'out' | 'in',
+      counterpartUid: string,
+    ) {
+      return {
+        transaction_uid: uid,
+        account_uid: accountUid,
+        category_uid: null,
+        transaction_date: '2026-09-04T00:00:00+08:00',
+        description: '',
+        amount: '500.00',
+        transaction_type: 'transfer' as const,
+        payment_method: '',
+        tags: [],
+        transfer_group_uid: 'g-1',
+        transfer_direction: direction,
+        transfer_counterpart_account_uid: counterpartUid,
+      }
+    }
+
+    it('S120-10 轉出列顯示「轉出 → 對方帳戶」、轉入列顯示「轉入 ← 對方帳戶」', () => {
+      useListAccountsQuery.mockReturnValue({ data: ACCOUNTS_WITH_BANK, isLoading: false, error: undefined })
+      useListTransactionsQuery.mockReturnValue({
+        data: {
+          items: [
+            transferRow('t-out', 'a-cash', 'out', 'a-bank'),
+            transferRow('t-in', 'a-bank', 'in', 'a-cash'),
+          ],
+          total: 2,
+        },
+      })
+      render(<DashboardPage />)
+
+      expect(screen.getByText('09/04 轉出 → 銀行')).toBeInTheDocument()
+      expect(screen.getByText('09/04 轉入 ← 現金')).toBeInTheDocument()
+    })
+
+    it('S120-10 對方帳戶查不到名稱時顯示「未知帳戶」後備文字', () => {
+      useListTransactionsQuery.mockReturnValue({
+        data: { items: [transferRow('t-out', 'a-cash', 'out', 'a-missing')], total: 1 },
+      })
+      render(<DashboardPage />)
+
+      expect(screen.getByText('09/04 轉出 → 未知帳戶')).toBeInTheDocument()
+    })
+  })
+
   describe('PIN 快速登入提醒', () => {
     const REMINDER_TITLE = '要設定 PIN 快速登入嗎？'
     const REMINDER_STORAGE_KEY = 'pin-reminder-shown:u1'

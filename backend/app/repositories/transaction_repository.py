@@ -66,21 +66,27 @@ class TransactionRepository:
         self,
         user_uid: UUID,
         *,
+        account_uid: UUID | None = None,
         category_uid: UUID | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
+        transaction_type: TransactionType | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[Transaction], int]:
         base = select(Transaction).where(
             Transaction.user_uid == user_uid, Transaction.is_deleted.is_(False)
         )
+        if account_uid is not None:
+            base = base.where(Transaction.account_uid == account_uid)
         if category_uid is not None:
             base = base.where(Transaction.category_uid == category_uid)
         if date_from is not None:
             base = base.where(Transaction.transaction_date >= date_from)
         if date_to is not None:
             base = base.where(Transaction.transaction_date <= date_to)
+        if transaction_type is not None:
+            base = base.where(Transaction.transaction_type == transaction_type)
 
         total = (
             await self.db.execute(select(func.count()).select_from(base.subquery()))

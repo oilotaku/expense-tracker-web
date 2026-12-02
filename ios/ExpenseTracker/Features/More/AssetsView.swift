@@ -298,7 +298,11 @@ private struct LiabilityFormView: View {
         NavigationStack {
             Form {
                 TextField("名稱", text: $name)
-                TextField("金額", text: $amount).keyboardType(.decimalPad)
+                if let l = liability, LiabilityEditing.isPaidOff(l.amount.value) {
+                    LabeledContent("金額", value: "已還清")
+                } else {
+                    TextField("金額", text: $amount).keyboardType(.decimalPad)
+                }
                 TextField("年利率 %（選填）", text: $rate).keyboardType(.decimalPad)
                 if let error { Text(error).foregroundStyle(Theme.danger) }
             }
@@ -322,12 +326,11 @@ private struct LiabilityFormView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { error = "請輸入名稱"; return }
-        guard let a = MoneyFormat.parseAmount(amount), a > 0 else { error = "金額需大於 0"; return }
-        let r = rate.isEmpty ? nil : MoneyFormat.parseAmount(rate)
-        if !rate.isEmpty && r == nil { error = "利率格式錯誤"; return }
-        let body = LiabilityWrite(name: n, amount: Money(a), interest_rate: r.map(Money.init))
+        let body: LiabilityWrite
+        switch LiabilityEditing.body(name: name, amount: amount, rate: rate, original: liability?.amount.value) {
+        case let .success(b): body = b
+        case let .failure(p): error = p.message; return
+        }
         do {
             if let l = liability {
                 let _: Liability = try await APIClient.shared.patch("/liabilities/\(l.liability_uid.uuidString)", body)
@@ -382,7 +385,7 @@ private struct RepayFormView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        guard let a = MoneyFormat.parseAmount(amount), a > 0, a <= liability.amount.value else {
+        guard let a = RepaymentValidation.validAmount(amount, remaining: liability.amount.value) else {
             error = "還款金額須大於 0 且不能超過剩餘金額"
             return
         }

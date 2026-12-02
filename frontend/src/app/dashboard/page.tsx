@@ -23,7 +23,7 @@ import {
   type PeriodSelection,
 } from '@/components/dashboard/PeriodSelector'
 import { StatTile } from '@/components/dashboard/StatTile'
-import { formatAmount, transactionAmountSign } from '@/utils/format'
+import { formatAmount, formatMoney, transactionAmountSign } from '@/utils/format'
 import { TrendLineChart, type TrendPoint } from '@/components/dashboard/TrendLineChart'
 import {
   TransactionFormDialog,
@@ -135,13 +135,10 @@ const transactionAmountClassName = cva(
 // 轉帳兩邊帳戶互相抵銷、不是真正的增減，不加正負號。
 //
 // 外幣帳戶功能：一筆交易的金額是「該筆交易所屬帳戶」的原生幣別，不能一律假設 NT$（→
-// NetWorthCard.tsx 帳戶總覽同一類 bug 的修法），故不走 formatAmount（固定 NT$ 前綴），
-// 改用相同的千分位規則但換成呼叫端傳入的實際幣別代碼。
+// NetWorthCard.tsx 帳戶總覽同一類 bug 的修法），故走 formatMoney 並帶入實際幣別代碼（PROJ-001）。
 function signedTransactionAmount(transaction: TransactionResponse, currency: string): string {
-  const amount = Number(transaction.amount)
-  if (!Number.isFinite(amount)) return `${transaction.amount} ${currency}`
-  const absolute = amount.toLocaleString('zh-Hant-TW', { maximumFractionDigits: 0 })
-  return `${transactionAmountSign(transaction.transaction_type)}${absolute} ${currency}`
+  const sign = transactionAmountSign(transaction.transaction_type)
+  return `${sign}${formatMoney(transaction.amount, currency)} ${currency}`
 }
 
 /**
@@ -424,7 +421,7 @@ function DashboardContent(): ReactNode {
                       <span className="truncate text-sm text-text-primary md:text-base">
                         {toDisplayDate(transaction.transaction_date)}{' '}
                         {transaction.transaction_type === 'transfer'
-                          ? `轉帳 → ${
+                          ? `${transaction.transfer_direction === 'in' ? '轉入 ←' : '轉出 →'} ${
                               accountNames.get(transaction.transfer_counterpart_account_uid ?? '') ??
                               '未知帳戶'
                             }`

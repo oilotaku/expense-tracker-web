@@ -227,7 +227,7 @@ struct TransactionFormView: View {
             case let .transfer(b): try await APIClient.shared.postVoid("/transactions/transfer", b)
             }
             return false
-        } catch let e as APIError where e.notSent {
+        } catch let e as APIError where OfflineQueuePolicy.shouldQueue(.apiError(status: e.status, notSent: e.notSent)) {
             state.enqueue(payload)
             return true
         }

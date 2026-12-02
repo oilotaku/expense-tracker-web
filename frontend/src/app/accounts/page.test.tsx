@@ -98,8 +98,8 @@ describe('AccountsPage', () => {
     render(<AccountsPage />)
     expect(screen.getByText('現金')).toBeInTheDocument()
     expect(screen.getByText('銀行')).toBeInTheDocument()
-    expect(screen.getByText('1000.00 TWD')).toBeInTheDocument()
-    expect(screen.getByText('5000.00 TWD')).toBeInTheDocument()
+    expect(screen.getByText('1,000 TWD')).toBeInTheDocument()
+    expect(screen.getByText('5,000 TWD')).toBeInTheDocument()
   })
 
   it('新增帳戶：開對話框、填名稱與起始餘額、選色票與圖示後送出，一併帶入 createAccount', async () => {

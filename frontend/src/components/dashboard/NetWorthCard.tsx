@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query/react'
 import type { SerializedError } from '@reduxjs/toolkit'
 import { CurvedCard } from '@/components/common/CurvedCard'
-import { formatAmount } from '@/utils/format'
+import { formatAmount, formatMoney } from '@/utils/format'
 import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import type { AccountResponse } from '@/lib/api/accountsApi'
 import type { NetWorthAssetItem, NetWorthResponse } from '@/lib/api/assetsApi'
@@ -133,7 +133,7 @@ export function NetWorthCard({ accounts, netWorth, isLoading, error, onRetry }: 
                   {/* 外幣帳戶功能：帳戶餘額用原生幣別顯示（→ AccountCard.tsx 同慣例），不能套
                       formatAmount（固定 NT$ 前綴）——那是假設所有帳戶都是 TWD 的既有 bug。 */}
                   <span className="text-sm tabular-nums text-text-primary md:text-base">
-                    {account.balance} {account.currency}
+                    {formatMoney(account.balance, account.currency)} {account.currency}
                   </span>
                   {account.currency !== 'TWD' && convertedBalance !== undefined && (
                     <span className="text-xs tabular-nums text-text-muted">

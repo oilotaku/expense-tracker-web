@@ -214,45 +214,7 @@ struct AmountKeypad: View {
 
     /// Evaluates the expression; returns nil when empty, non-finite or ≤ 0.
     static func evaluate(_ expr: String) -> Decimal? {
-        var terms: [Decimal] = []
-        var ops: [Character] = []
-        var number = ""
-        func flush() -> Bool {
-            guard let v = Decimal(string: number, locale: Locale(identifier: "en_US_POSIX")) else { return false }
-            terms.append(v)
-            number = ""
-            return true
-        }
-        for ch in expr {
-            if "÷×−+".contains(ch) {
-                if !flush() { return nil }
-                ops.append(ch)
-            } else {
-                number.append(ch)
-            }
-        }
-        if number.isEmpty { if !ops.isEmpty { ops.removeLast() } } else if !flush() { return nil }
-        guard !terms.isEmpty else { return nil }
-
-        var sums: [Decimal] = [terms[0]]
-        var signs: [Character] = []
-        for (i, op) in ops.enumerated() where i + 1 < terms.count {
-            let rhs = terms[i + 1]
-            switch op {
-            case "×": sums[sums.count - 1] *= rhs
-            case "÷":
-                if rhs == 0 { return nil }
-                sums[sums.count - 1] /= rhs
-            default:
-                signs.append(op)
-                sums.append(rhs)
-            }
-        }
-        var result = sums[0]
-        for (i, s) in signs.enumerated() { result = s == "+" ? result + sums[i + 1] : result - sums[i + 1] }
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &result, 2, .plain)
-        return rounded > 0 ? rounded : nil
+        AmountParsing.evaluate(expr)
     }
 }
 
