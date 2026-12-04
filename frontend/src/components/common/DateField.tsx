@@ -1,7 +1,7 @@
 'use client'
 
 import { cva } from 'class-variance-authority'
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { useCanHover } from '@/hooks/useBreakpoint'
 import { todayYmd } from '@/utils/calendar'
 import { CalendarPanel } from './CalendarPanel'
@@ -16,6 +16,8 @@ export interface DateFieldProps {
   id?: string
   name?: string
   disabled?: boolean
+  /** 指到內建日期欄（react-hook-form `Controller` 的 `field.ref`，驗證失敗時聚焦用） */
+  ref?: Ref<HTMLInputElement>
 }
 
 // closed：關閉；open：滑鼠點日期欄打開（焦點留在欄位可打字）；open-focus：按鈕或 Alt+↓ 打開（焦點移到已選日）
@@ -34,7 +36,12 @@ const dateInput = cva('min-h-11 w-full rounded-md border border-border bg-surfac
  * 月曆在欄位正下方展開於版面中（Dialog 內容區會捲動，浮層會被裁切）；觸控裝置維持內建選擇器。
  * 月曆開著時外層帶 `data-dialog-esc-guard`，共用 `<Dialog>` 據此讓 Esc 只關月曆。
  */
-export function DateField({ label, value, onChange, onBlur, error, id, name, disabled = false }: DateFieldProps): ReactNode {
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === 'function') ref(value)
+  else if (ref) ref.current = value
+}
+
+export function DateField({ label, value, onChange, onBlur, error, id, name, disabled = false, ref }: DateFieldProps): ReactNode {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const panelId = `${inputId}-calendar`
@@ -42,8 +49,17 @@ export function DateField({ label, value, onChange, onBlur, error, id, name, dis
   const canHover = useCanHover()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [openState, setOpenState] = useState<OpenState>('closed')
   const open = canHover && !disabled && openState !== 'closed'
+
+  // 開著時被停用或變成觸控條件 → 狀態歸零，之後恢復時不會自己再打開（render 期間調整，不用 effect）
+  if (openState !== 'closed' && !open) setOpenState('closed')
+
+  // 展開後捲到看得見的位置（起算日在表單最下方；scroll-mb 避開對話框底部的 sticky 儲存列）
+  useEffect(() => {
+    if (open) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open])
 
   // 點整組以外的地方就關閉（日期不變）
   useEffect(() => {
@@ -89,6 +105,13 @@ export function DateField({ label, value, onChange, onBlur, error, id, name, dis
     if (open && next instanceof Node && !wrapperRef.current?.contains(next)) setOpenState('closed')
   }
 
+  // 在整組內按下滑鼠（日格、月份標題、空白處）時不讓焦點移動：否則焦點會跑到 Dialog 內容（tabindex=-1），
+  // 被 handleBlur 當成「焦點離開」而關閉；Safari 點按鈕本來就不給焦點，同樣會落到 Dialog 內容。
+  // 日期欄本身例外，要讓瀏覽器把游標放進年／月／日格子。
+  function handleMouseDown(event: MouseEvent<HTMLDivElement>): void {
+    if (open && event.target !== inputRef.current) event.preventDefault()
+  }
+
   function handleInputClick(event: MouseEvent<HTMLInputElement>): void {
     event.preventDefault() // 部分瀏覽器點欄位會開內建選擇器，只留網站月曆
     if (!open) setOpenState('open')
@@ -101,13 +124,17 @@ export function DateField({ label, value, onChange, onBlur, error, id, name, dis
       data-dialog-esc-guard={open ? '' : undefined}
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
+      onMouseDown={handleMouseDown}
     >
       <label htmlFor={inputId} className="text-sm text-text-secondary">
         {label}
       </label>
       <div className="relative">
         <input
-          ref={inputRef}
+          ref={(element) => {
+            inputRef.current = element
+            assignRef(ref, element)
+          }}
           id={inputId}
           name={name}
           type="date"
@@ -123,7 +150,7 @@ export function DateField({ label, value, onChange, onBlur, error, id, name, dis
         {canHover && (
           <button
             type="button"
-            aria-label="選擇日期"
+            aria-label={`選擇${label}`}
             aria-expanded={open}
             disabled={disabled}
             aria-controls={open ? panelId : undefined}
@@ -143,7 +170,9 @@ export function DateField({ label, value, onChange, onBlur, error, id, name, dis
         </p>
       )}
       {open && (
-        <CalendarPanel id={panelId} value={value} today={todayYmd()} onSelect={handleSelect} autoFocus={openState === 'open-focus'} />
+        <div ref={panelRef} className="scroll-mt-4 scroll-mb-32">
+          <CalendarPanel id={panelId} value={value} today={todayYmd()} onSelect={handleSelect} autoFocus={openState === 'open-focus'} />
+        </div>
       )}
     </div>
   )

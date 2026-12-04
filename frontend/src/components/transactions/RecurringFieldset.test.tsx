@@ -95,15 +95,15 @@ describe('RecurringFieldset', () => {
     expect(screen.getByLabelText('起算日')).toBeDisabled()
   })
 
-  it('S140-11 電腦上起算日有「選擇日期」按鈕，月曆選日後回報新的 anchorDate', () => {
+  it('S140-11 電腦上起算日有「選擇起算日」按鈕，月曆選日後回報新的 anchorDate', () => {
     stubCanHover(true)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-04T04:00:00Z'))
     const onChange = vi.fn()
     render(<RecurringFieldset value={BASE_VALUE} onChange={onChange} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
-    fireEvent.click(screen.getByRole('button', { name: '2026 年 9 月 20 日 星期日' }))
+    fireEvent.click(screen.getByRole('button', { name: '選擇起算日' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026年9月20日星期日' }))
 
     expect(onChange).toHaveBeenCalledWith({ ...BASE_VALUE, anchorDate: '2026-09-20' })
   })

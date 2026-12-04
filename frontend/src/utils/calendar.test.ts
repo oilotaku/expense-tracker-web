@@ -7,8 +7,6 @@ import {
   isValidYmd,
   monthGrid,
   monthOf,
-  monthTitle,
-  spokenDate,
   startOfWeek,
   todayYmd,
 } from './calendar'
@@ -21,6 +19,12 @@ describe('calendar 日期運算（YYYY-MM-DD 字串，不受執行環境時區�
     expect(isValidYmd('2026-13-01')).toBe(false)
     expect(isValidYmd('')).toBe(false)
     expect(isValidYmd('2026/12/04')).toBe(false)
+  })
+
+  it('四位數以下的年份（打字途中的 0002、0020）不會被當成 1900 年代', () => {
+    expect(addDays('0020-01-01', 0)).toBe('0020-01-01')
+    expect(addDays('0002-12-31', 1)).toBe('0003-01-01')
+    expect(monthGrid({ year: 20, month: 1 })[0]?.[0]?.ymd.startsWith('0019-12')).toBe(true)
   })
 
   it('addDays 跨月與跨年', () => {
@@ -58,14 +62,6 @@ describe('calendar 日期運算（YYYY-MM-DD 字串，不受執行環境時區�
     expect(weeks[5]?.[6]).toEqual({ ymd: '2027-01-09', day: 9, inMonth: false })
   })
 
-  it('S140-10 spokenDate 唸出完整日期與星期', () => {
-    expect(spokenDate('2026-12-04')).toBe('2026 年 12 月 4 日 星期五')
-    expect(spokenDate('2026-11-29')).toBe('2026 年 11 月 29 日 星期日')
-  })
-
-  it('monthTitle', () => {
-    expect(monthTitle({ year: 2026, month: 12 })).toBe('2026 年 12 月')
-  })
 
   it('S140-05 todayYmd 以台灣時間計算（UTC 12/03 16:30 已是台灣 12/04）', () => {
     expect(todayYmd(new Date('2026-12-03T16:30:00Z'))).toBe('2026-12-04')

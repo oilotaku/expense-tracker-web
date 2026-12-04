@@ -74,9 +74,39 @@ describe('DateField', () => {
       render(<DateField label="起算日" value="2026-12-04" onChange={() => {}} disabled />)
       const input = screen.getByLabelText('起算日')
       expect(input).toBeDisabled()
-      expect(screen.getByRole('button', { name: '選擇日期' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '選擇起算日' })).toBeDisabled()
       fireEvent.click(input)
       expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    })
+
+    it('月曆開著時被停用，之後重新啟用不會自己再打開', () => {
+      function Toggle({ disabled }: { disabled: boolean }): ReactNode {
+        return <DateField label="起算日" value="2026-12-04" onChange={() => {}} disabled={disabled} />
+      }
+      const { rerender } = render(<Toggle disabled={false} />)
+      fireEvent.click(screen.getByRole('button', { name: '選擇起算日' }))
+      expect(screen.getByRole('grid')).toBeInTheDocument()
+      rerender(<Toggle disabled />)
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+      rerender(<Toggle disabled={false} />)
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    })
+
+    it('按鈕名稱帶欄位名稱，同一個表單有兩個日期欄時分得出來', () => {
+      render(
+        <>
+          <DateField label="日期" value="2026-12-04" onChange={() => {}} />
+          <DateField label="起算日" value="2026-12-04" onChange={() => {}} />
+        </>,
+      )
+      expect(screen.getByRole('button', { name: '選擇日期' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '選擇起算日' })).toBeInTheDocument()
+    })
+
+    it('ref 指到內建日期欄（react-hook-form 驗證失敗時用來聚焦）', () => {
+      let element: HTMLInputElement | null = null
+      render(<DateField label="日期" value="" onChange={() => {}} ref={(el) => { element = el }} />)
+      expect(element).toBe(screen.getByLabelText('日期'))
     })
 
     it('S140-10 日期欄旁有「選擇日期」按鈕，關著時 aria-expanded=false', () => {
@@ -84,13 +114,13 @@ describe('DateField', () => {
       expect(screen.getByRole('button', { name: '選擇日期' })).toHaveAttribute('aria-expanded', 'false')
     })
 
-    it('S140-01 點日期欄跳出月曆，顯示 2026 年 12 月且 4 號已選；焦點留在日期欄可繼續打字', () => {
+    it('S140-01 點日期欄跳出月曆，顯示 2026年12月且 4 號已選；焦點留在日期欄可繼續打字', () => {
       const { input } = setup()
       act(() => input.focus())
       fireEvent.click(input)
 
-      expect(screen.getByRole('grid', { name: '2026 年 12 月' })).toBeInTheDocument()
-      const selected = screen.getByRole('button', { name: '2026 年 12 月 4 日 星期五，今天' })
+      expect(screen.getByRole('grid', { name: '2026年12月' })).toBeInTheDocument()
+      const selected = screen.getByRole('button', { name: '2026年12月4日星期五，今天，已選取' })
       expect(selected.closest('[role="gridcell"]')).toHaveAttribute('aria-selected', 'true')
       expect(input).toHaveFocus()
       expect(screen.getByRole('button', { name: '選擇日期' })).toHaveAttribute('aria-expanded', 'true')
@@ -107,13 +137,13 @@ describe('DateField', () => {
     it('按「選擇日期」打開時焦點移到已選日', () => {
       setup()
       fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
-      expect(screen.getByRole('button', { name: '2026 年 12 月 4 日 星期五，今天' })).toHaveFocus()
+      expect(screen.getByRole('button', { name: '2026年12月4日星期五，今天，已選取' })).toHaveFocus()
     })
 
     it('點某一天：填入該日、關閉月曆、焦點回日期欄', () => {
       const { input, onChange } = setup()
       fireEvent.click(input)
-      fireEvent.click(screen.getByRole('button', { name: '2026 年 12 月 1 日 星期二' }))
+      fireEvent.click(screen.getByRole('button', { name: '2026年12月1日星期二' }))
 
       expect(onChange).toHaveBeenCalledWith('2026-12-01')
       expect(input).toHaveValue('2026-12-01')
@@ -135,8 +165,8 @@ describe('DateField', () => {
       fireEvent.change(input, { target: { value: '2026-10-05' } })
 
       expect(onChange).toHaveBeenCalledWith('2026-10-05')
-      expect(screen.getByRole('grid', { name: '2026 年 10 月' })).toBeInTheDocument()
-      const fifth = screen.getByRole('button', { name: '2026 年 10 月 5 日 星期一' })
+      expect(screen.getByRole('grid', { name: '2026年10月' })).toBeInTheDocument()
+      const fifth = screen.getByRole('button', { name: '2026年10月5日星期一，已選取' })
       expect(fifth.closest('[role="gridcell"]')).toHaveAttribute('aria-selected', 'true')
     })
 
@@ -144,7 +174,7 @@ describe('DateField', () => {
       const { input, onChange } = setup()
       act(() => input.focus())
       fireEvent.keyDown(input, { key: 'ArrowDown', altKey: true })
-      expect(screen.getByRole('button', { name: '2026 年 12 月 4 日 星期五，今天' })).toHaveFocus()
+      expect(screen.getByRole('button', { name: '2026年12月4日星期五，今天，已選取' })).toHaveFocus()
 
       fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight' })
       fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight' })

@@ -9,11 +9,10 @@ import {
   isValidYmd,
   monthGrid,
   monthOf,
-  monthTitle,
-  spokenDate,
   startOfWeek,
   WEEKDAY_LABELS,
 } from '@/utils/calendar'
+import { formatFullDate, formatYearMonth } from '@/utils/datetime'
 
 export interface CalendarPanelProps {
   /** 目前欄位值（`YYYY-MM-DD`）；空字串或不完整時沒有已選日，月曆顯示今天所在月份。 */
@@ -41,7 +40,8 @@ const KEY_MOVES: Record<string, (ymd: string) => string> = {
 const FOCUS_RING =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600'
 
-const dayButton = cva(`flex h-9 w-9 items-center justify-center rounded-md text-sm tabular-nums ${FOCUS_RING}`, {
+// 字級：月曆只在電腦出現，桌機表格／表單最低 text-base（→ FE-059）
+const dayButton = cva(`flex h-10 w-10 items-center justify-center rounded-md text-base tabular-nums ${FOCUS_RING}`, {
   variants: {
     selected: { true: 'bg-primary-600 font-semibold text-text-inverse', false: 'hover:bg-surface-sunken' },
     inMonth: { true: '', false: '' },
@@ -51,11 +51,13 @@ const dayButton = cva(`flex h-9 w-9 items-center justify-center rounded-md text-
     { selected: false, inMonth: true, className: 'text-text-primary' },
     { selected: false, inMonth: false, className: 'text-text-muted' },
     { selected: false, today: true, className: 'border border-primary-500 font-semibold' },
+    // 已選的剛好是今天：實心底色之外再加外圈，「今天」的標示不會被已選蓋掉
+    { selected: true, today: true, className: 'ring-2 ring-primary-300 ring-offset-2 ring-offset-surface' },
   ],
 })
 
-const navButton = `flex h-9 w-9 items-center justify-center rounded-md text-lg text-text-secondary hover:bg-surface-sunken hover:text-text-primary ${FOCUS_RING}`
-const shortcutButton = `min-h-9 rounded-md border border-border px-3 text-sm text-text-primary hover:bg-surface-sunken ${FOCUS_RING}`
+const navButton = `flex h-10 w-10 items-center justify-center rounded-md text-lg text-text-secondary hover:bg-surface-sunken hover:text-text-primary ${FOCUS_RING}`
+const shortcutButton = `min-h-10 rounded-md border border-border px-3 text-base text-text-primary hover:bg-surface-sunken ${FOCUS_RING}`
 
 /**
  * 網站自己的月曆面板（v1.4.0）：只負責顯示與選日，不管開關；開關、焦點回欄位與 Esc 由 `<DateField>` 處理。
@@ -87,8 +89,11 @@ export function CalendarPanel({ value, today, onSelect, autoFocus = false, id }:
     const move = KEY_MOVES[event.key]
     if (move) {
       event.preventDefault()
+      const next = move(activeYmd)
+      // 沒有移動（週日按 Home、週六按 End）就不設旗標：effect 不會跑，旗標會殘留到下次欄位值改變時搶焦點
+      if (next === activeYmd) return
       focusActiveRef.current = true
-      setActiveYmd(move(activeYmd))
+      setActiveYmd(next)
       return
     }
     if (event.key === 'Enter' || event.key === ' ') {
@@ -105,8 +110,8 @@ export function CalendarPanel({ value, today, onSelect, autoFocus = false, id }:
         <button type="button" aria-label="上個月" className={navButton} onClick={() => setActiveYmd(addMonthsToYmd(activeYmd, -1))}>
           ‹
         </button>
-        <p id={titleId} aria-live="polite" className="text-sm font-semibold text-text-primary">
-          {monthTitle(view)}
+        <p id={titleId} aria-live="polite" className="text-base font-semibold text-text-primary">
+          {formatYearMonth(view)}
         </p>
         <button type="button" aria-label="下個月" className={navButton} onClick={() => setActiveYmd(addMonthsToYmd(activeYmd, 1))}>
           ›
@@ -116,7 +121,7 @@ export function CalendarPanel({ value, today, onSelect, autoFocus = false, id }:
         <thead>
           <tr>
             {WEEKDAY_LABELS.map((label) => (
-              <th key={label} scope="col" abbr={`星期${label}`} className="h-8 w-9 text-xs font-normal text-text-secondary">
+              <th key={label} scope="col" abbr={`星期${label}`} className="h-8 w-10 text-base font-normal text-text-secondary">
                 {label}
               </th>
             ))}
@@ -127,14 +132,17 @@ export function CalendarPanel({ value, today, onSelect, autoFocus = false, id }:
             <tr key={week[0]?.ymd}>
               {week.map((day) => {
                 const isToday = day.ymd === today
+                const isSelected = day.ymd === value
+                // 今天與已選寫進按鈕名稱：讀屏聚焦在按鈕上時通常不唸祖先 gridcell 的 aria-selected
+                const label = `${formatFullDate(day.ymd)}${isToday ? '，今天' : ''}${isSelected ? '，已選取' : ''}`
                 return (
-                  <td key={day.ymd} role="gridcell" aria-selected={day.ymd === value} className="p-0.5">
+                  <td key={day.ymd} role="gridcell" aria-selected={isSelected} className="p-0.5">
                     <button
                       type="button"
                       data-ymd={day.ymd}
                       tabIndex={day.ymd === activeYmd ? 0 : -1}
-                      aria-label={isToday ? `${spokenDate(day.ymd)}，今天` : spokenDate(day.ymd)}
-                      className={dayButton({ selected: day.ymd === value, inMonth: day.inMonth, today: isToday })}
+                      aria-label={label}
+                      className={dayButton({ selected: isSelected, inMonth: day.inMonth, today: isToday })}
                       onClick={() => {
                         setActiveYmd(day.ymd)
                         onSelect(day.ymd)

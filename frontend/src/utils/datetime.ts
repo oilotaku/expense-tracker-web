@@ -36,3 +36,26 @@ export function formatTime(input: string | Date): string {
     hour12: false,
   }).format(toDate(input))
 }
+
+// ---- 月曆用（v1.4.0）：純日期 `YYYY-MM-DD` 以台灣當天中午建立 Date 再交給 Intl，不會跨日、不自組字串 ----
+
+function fromPlainDate(ymd: string): Date {
+  return new Date(`${ymd}T12:00:00+08:00`)
+}
+
+/** 讀屏用完整日期：`2026年12月4日星期五`（實際空白依瀏覽器 ICU）。 */
+export function formatFullDate(ymd: string): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: TZ,
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).format(fromPlainDate(ymd))
+}
+
+/** 月曆標題：`2026年12月`。 */
+export function formatYearMonth({ year, month }: { year: number; month: number }): string {
+  const ymd = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`
+  return new Intl.DateTimeFormat('zh-TW', { timeZone: TZ, year: 'numeric', month: 'long' }).format(fromPlainDate(ymd))
+}

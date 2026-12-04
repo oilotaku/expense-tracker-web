@@ -5,7 +5,7 @@ import type { TransactionResponse } from '../src/lib/api/transactionsApi'
 // e2e：電腦版日期選擇框（v1.4.0 task-003）。所有 /api/v1 請求在瀏覽器端以假資料回應，
 // 不登入、不建立帳號、不寫入任何資料，可對任何環境執行（部署後以 E2E_BASE_URL 指向正式站）。
 // 時間固定在台灣 2026-12-04（page.clock.setFixedTime，只固定 Date，計時器照常）。
-// 情境：S140-01、S140-02、S140-03、S140-04、S140-07、S140-08、S140-09、S140-12。
+// 情境：S140-01、S140-02、S140-03、S140-04、S140-07、S140-08、S140-09、S140-11、S140-12（手機與平板）。
 
 const ok = (data: unknown, code = 200): string =>
   JSON.stringify({ success: true, data, detail: null, response_code: code })
@@ -126,6 +126,11 @@ async function editDesktopRow(page: Page, rowText: RegExp): Promise<void> {
   await expect(page.getByRole('dialog', { name: '編輯交易' })).toBeVisible()
 }
 
+/** 日格按鈕名稱（Intl 輸出，例：2026年12月4日星期五；各瀏覽器 ICU 的空白可能不同） */
+const dayName = (y: number, m: number, d: number, weekday: string, suffix = ''): RegExp =>
+  new RegExp(`^${y}年\\s?${m}月\\s?${d}日\\s?星期${weekday}${suffix}$`)
+const monthName = (y: number, m: number): RegExp => new RegExp(`^${y}年\\s?${m}月$`)
+
 const dialog = (page: Page) => page.getByRole('dialog', { name: '編輯交易' })
 const dateInput = (page: Page) => dialog(page).getByLabel('日期', { exact: true })
 const calendar = (page: Page) => dialog(page).getByRole('grid')
@@ -138,10 +143,10 @@ test.describe('桌機 1280（有滑鼠）', () => {
     await editDesktopRow(page, /午餐/)
 
     await dateInput(page).click()
-    await expect(dialog(page).getByRole('grid', { name: '2026 年 12 月' })).toBeVisible()
+    await expect(dialog(page).getByRole('grid', { name: monthName(2026, 12) })).toBeVisible()
     const selected = dialog(page).getByRole('gridcell', { selected: true })
     await expect(selected).toHaveCount(1)
-    await expect(selected.getByRole('button')).toHaveAccessibleName('2026 年 12 月 4 日 星期五，今天')
+    await expect(selected.getByRole('button')).toHaveAccessibleName(dayName(2026, 12, 4, '五', '，今天，已選取'))
   })
 
   test('S140-02 點 1 號並儲存：清單上午餐變成 2026/12/01，送出的日期是 12/01', async ({ page }) => {
@@ -150,7 +155,7 @@ test.describe('桌機 1280（有滑鼠）', () => {
     await editDesktopRow(page, /午餐/)
 
     await dateInput(page).click()
-    await dialog(page).getByRole('button', { name: '2026 年 12 月 1 日 星期二' }).click()
+    await dialog(page).getByRole('button', { name: dayName(2026, 12, 1, '二') }).click()
     await expect(calendar(page)).toHaveCount(0)
     await expect(dateInput(page)).toHaveValue('2026-12-01')
     await dialog(page).getByRole('button', { name: '儲存' }).click()
@@ -169,7 +174,7 @@ test.describe('桌機 1280（有滑鼠）', () => {
 
     await dialog(page).getByRole('button', { name: '選擇日期' }).click()
     await dialog(page).getByRole('button', { name: '上個月' }).click()
-    await dialog(page).getByRole('button', { name: '2026 年 11 月 30 日 星期一' }).click()
+    await dialog(page).getByRole('button', { name: dayName(2026, 11, 30, '一') }).click()
     await dialog(page).getByRole('button', { name: '儲存' }).click()
 
     await expect(dialog(page)).toHaveCount(0)
@@ -181,16 +186,24 @@ test.describe('桌機 1280（有滑鼠）', () => {
     for (const row of await rows.all()) await expect(row).toContainText('2026/11/30')
   })
 
-  test('S140-04 2027 年 1 月按「上個月」點 31 號，欄位是 2026-12-31', async ({ page }) => {
-    await openTransactions(page, newWorld())
+  test('S140-04 2027 年 1 月按「上個月」點 31 號並儲存：送出與清單都是 2026-12-31，不差一天', async ({ page }) => {
+    const world = newWorld()
+    await openTransactions(page, world)
     await editDesktopRow(page, /午餐/)
 
     await dateInput(page).click()
     await dialog(page).getByRole('button', { name: '下個月' }).click()
-    await expect(dialog(page).getByRole('grid', { name: '2027 年 1 月' })).toBeVisible()
+    await expect(dialog(page).getByRole('grid', { name: monthName(2027, 1) })).toBeVisible()
     await dialog(page).getByRole('button', { name: '上個月' }).click()
-    await dialog(page).getByRole('button', { name: '2026 年 12 月 31 日 星期四' }).click()
+    await dialog(page).getByRole('button', { name: dayName(2026, 12, 31, '四') }).click()
     await expect(dateInput(page)).toHaveValue('2026-12-31')
+    await dialog(page).getByRole('button', { name: '儲存' }).click()
+
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.getByRole('row').filter({ hasText: /午餐/ }).first()).toContainText('2026/12/31')
+    expect(world.patches).toEqual([
+      expect.objectContaining({ body: expect.objectContaining({ transaction_date: '2026-12-31T00:00:00+08:00' }) }),
+    ])
   })
 
   test('S140-07 鍵盤：Alt+↓ 打開、→ 兩下、Enter，焦點回日期欄', async ({ page }) => {
@@ -199,7 +212,7 @@ test.describe('桌機 1280（有滑鼠）', () => {
 
     await dateInput(page).focus()
     await page.keyboard.press('Alt+ArrowDown')
-    await expect(dialog(page).getByRole('button', { name: '2026 年 12 月 4 日 星期五，今天' })).toBeFocused()
+    await expect(dialog(page).getByRole('button', { name: dayName(2026, 12, 4, '五', '，今天，已選取') })).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Enter')
@@ -236,6 +249,44 @@ test.describe('桌機 1280（有滑鼠）', () => {
     await expect(calendar(page)).toHaveCount(0)
     await expect(dialog(page)).toBeVisible()
     await expect(dateInput(page)).toHaveValue('2026-12-04')
+  })
+
+  test('點月曆裡的月份標題、星期列等非按鈕處，月曆不會關', async ({ page }) => {
+    await openTransactions(page, newWorld())
+    await editDesktopRow(page, /午餐/)
+
+    await dateInput(page).click()
+    await dialog(page).getByText(monthName(2026, 12)).click()
+    await calendar(page).getByRole('columnheader', { name: '三', exact: true }).click()
+    await expect(calendar(page)).toBeVisible()
+    await dialog(page).getByRole('button', { name: dayName(2026, 12, 2, '三') }).click()
+    await expect(dateInput(page)).toHaveValue('2026-12-02')
+  })
+
+  test('S140-11 固定收支的起算日：月曆展開後整個看得到（不被捲動區或儲存列擋住）', async ({ page }) => {
+    await openTransactions(page, newWorld())
+    await editDesktopRow(page, /午餐/)
+
+    await dialog(page).getByLabel('固定收支').check()
+    await dialog(page).getByLabel('起算日', { exact: true }).click()
+    await expect(calendar(page)).toBeInViewport({ ratio: 1 })
+    await expect(dialog(page).getByRole('button', { name: '昨天' })).toBeInViewport({ ratio: 1 })
+    await dialog(page).getByRole('button', { name: '昨天' }).click()
+    await expect(dialog(page).getByLabel('起算日', { exact: true })).toHaveValue('2026-12-03')
+  })
+})
+
+test.describe('平板 1024（觸控，寬度夠但沒有滑鼠）', () => {
+  test.use({ viewport: { width: 1024, height: 1366 }, hasTouch: true, isMobile: true })
+
+  test('S140-12 平板：沒有「選擇日期」按鈕，點日期欄不出現網站月曆', async ({ page }) => {
+    await openTransactions(page, newWorld())
+    await page.getByRole('row').filter({ hasText: /午餐/ }).first().getByRole('button', { name: '編輯' }).click()
+    await expect(dialog(page)).toBeVisible()
+
+    await expect(dialog(page).getByRole('button', { name: '選擇日期' })).toHaveCount(0)
+    await dateInput(page).click()
+    await expect(calendar(page)).toHaveCount(0)
   })
 })
 

@@ -1,5 +1,6 @@
 // 月曆用的純日期運算（→ FE-047）：一律以 `YYYY-MM-DD` 字串進出，內部用 UTC 的 Date 運算，
-// 結果不受執行環境時區影響；「今天」固定以台灣時間判斷，與交易表單預設日期同一套（→ FE-043）。
+// 結果不受執行環境時區影響；「今天」固定以台灣時間判斷，交易表單預設日期也用這裡的 `todayYmd`（→ FE-043、FE-044）。
+// 顯示用文字（月份標題、讀屏完整日期）在 `utils/datetime.ts`（→ FE-040）。
 
 export interface YearMonth {
   year: number
@@ -19,8 +20,15 @@ const APP_TIMEZONE = 'Asia/Taipei'
 
 export const WEEKDAY_LABELS: readonly string[] = WEEKDAY_NAMES
 
+// Date.UTC 會把 0–99 年當成 1900–1999，年份另外用 setUTCFullYear 設定（打字途中會出現 0002、0020）
+function utcDate(year: number, monthIndex: number, day: number): Date {
+  const date = new Date(Date.UTC(2000, monthIndex, day))
+  date.setUTCFullYear(year, monthIndex, day)
+  return date
+}
+
 function toUtcDate(ymd: string): Date {
-  return new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))))
+  return utcDate(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)))
 }
 
 function fromUtcDate(date: Date): string {
@@ -31,7 +39,7 @@ function fromUtcDate(date: Date): string {
 }
 
 function daysInMonth({ year, month }: YearMonth): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return utcDate(year, month, 0).getUTCDate()
 }
 
 export function isValidYmd(value: string): boolean {
@@ -56,7 +64,7 @@ export function addMonths({ year, month }: YearMonth, months: number): YearMonth
 export function addMonthsToYmd(ymd: string, months: number): string {
   const target = addMonths(monthOf(ymd), months)
   const day = Math.min(Number(ymd.slice(8, 10)), daysInMonth(target))
-  return fromUtcDate(new Date(Date.UTC(target.year, target.month - 1, day)))
+  return fromUtcDate(utcDate(target.year, target.month - 1, day))
 }
 
 export function monthOf(ymd: string): YearMonth {
@@ -73,7 +81,7 @@ export function endOfWeek(ymd: string): string {
 
 /** 固定 6 週 × 7 天（週日開始），含前後月份的日子，讓每個月的月曆高度一致。 */
 export function monthGrid(yearMonth: YearMonth): CalendarDay[][] {
-  const first = fromUtcDate(new Date(Date.UTC(yearMonth.year, yearMonth.month - 1, 1)))
+  const first = fromUtcDate(utcDate(yearMonth.year, yearMonth.month - 1, 1))
   const start = startOfWeek(first)
   const weeks: CalendarDay[][] = []
   for (let w = 0; w < 6; w += 1) {
@@ -92,16 +100,6 @@ export function monthGrid(yearMonth: YearMonth): CalendarDay[][] {
   return weeks
 }
 
-/** 讀屏用完整日期：`2026 年 12 月 4 日 星期五`。 */
-export function spokenDate(ymd: string): string {
-  const { year, month } = monthOf(ymd)
-  const day = Number(ymd.slice(8, 10))
-  return `${year} 年 ${month} 月 ${day} 日 星期${WEEKDAY_NAMES[toUtcDate(ymd).getUTCDay()]}`
-}
-
-export function monthTitle({ year, month }: YearMonth): string {
-  return `${year} 年 ${month} 月`
-}
 
 export function todayYmd(now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {

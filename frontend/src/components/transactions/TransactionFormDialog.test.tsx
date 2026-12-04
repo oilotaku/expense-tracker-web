@@ -373,7 +373,7 @@ describe('TransactionFormDialog 電腦版日期選擇框', () => {
     render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_1204} onSubmit={onSubmit} />)
 
     fireEvent.click(screen.getByLabelText('日期'))
-    fireEvent.click(screen.getByRole('button', { name: '2026 年 12 月 1 日 星期二' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026年12月1日星期二' }))
     expect(screen.getByLabelText('日期')).toHaveValue('2026-12-01')
     expect(screen.queryByRole('grid')).not.toBeInTheDocument()
 
@@ -410,7 +410,7 @@ describe('TransactionFormDialog 電腦版日期選擇框', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
     fireEvent.click(screen.getByRole('button', { name: '上個月' }))
-    fireEvent.click(screen.getByRole('button', { name: '2026 年 11 月 30 日 星期一' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026年11月30日星期一' }))
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '儲存' }))
@@ -445,8 +445,21 @@ describe('TransactionFormDialog 電腦版日期選擇框', () => {
     fireEvent.click(anchorInput)
 
     expect(screen.getAllByRole('grid')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: '2026 年 12 月 15 日 星期二' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026年12月15日星期二' }))
     expect(anchorInput).toHaveValue('2026-12-15')
     expect(screen.getByLabelText('日期')).toHaveValue('2026-12-04')
+  })
+
+  it('日期清空後按儲存：擋下送出，焦點移到日期欄', async () => {
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_1204} onSubmit={onSubmit} />)
+
+    fireEvent.change(screen.getByLabelText('日期'), { target: { value: '' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('日期')).toHaveFocus()
   })
 })
