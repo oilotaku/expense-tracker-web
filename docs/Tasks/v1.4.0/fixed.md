@@ -155,3 +155,14 @@
 - **修正**: 兩個月曆用格式器改為模組層常數，函式只呼叫 `.format`。
 - **rule**: FE-006
 - **後續**: 無。既有 `formatDate` 等函式在清單中逐列呼叫，同樣可改，未在本版處理。
+
+## §15 — 部署後對正式站跑 e2e，WebKit 的 route mock 被 Service Worker 繞過，請求送到正式後端
+
+- **time**: 2026-12-04T16:45:11+08:00
+- **commit**: `d494917`
+- **files**: `frontend/playwright.config.ts`
+- **問題**: 部署 `sha-3e0ccdf` 後對正式站（`http://127.0.0.1:3000`）跑 `date-picker.spec.ts`：Chromium、Firefox 11/11，WebKit 3 案（S140-02／03／04）按儲存後對話框不關。正式後端 log 有 4 筆 `PATCH /api/v1/transactions/00000000-…` 與隨後的 GET，全部 401（e2e 不登入、uid 是假值，沒有寫入任何資料）。同一份程式對本機 build（`http://etw-v140-next:3999`）WebKit 11/11。
+- **根因**: 網站有 Service Worker（`public/sw.js`，不經手 `/api/`）。`127.0.0.1` 屬安全來源，SW 會註冊並 `clients.claim()` 接管頁面；之後 WebKit 的請求改走 SW，Playwright 的 `page.route` 攔不到，直接送到真正的後端。本機測試用容器主機名稱不是安全來源，SW 不註冊，所以測不到。spec 檔頭「全程 route mock、可對正式站執行」的前提在 WebKit 不成立。
+- **修正**: `playwright.config.ts` 的 `use` 加 `serviceWorkers: 'block'`（沒有 spec 在測 SW）。先以臨時設定驗證：擋掉 SW 後 WebKit 對正式站 11/11、後端 0 筆 401；正式改設定後，`date-picker`＋`transactions-load-more`＋`dashboard-chart-layout` 對正式站 Chromium／WebKit／Firefox 各 24/24，08:40 之後後端 401 為 0。
+- **rule**: NONE
+- **後續**: reflect 候選 8（e2e 守門）的佐證：「全程 route mock 的 spec 可對正式站當 smoke」須附帶「瀏覽器 context 擋掉 Service Worker」；下次 `/harness-reflect` 納入。真實 Safari 使用者不受影響（請求照常帶登入狀態到後端）。

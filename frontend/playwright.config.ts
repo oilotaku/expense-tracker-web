@@ -20,5 +20,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',
     trace: 'retain-on-failure',
+    // 擋掉網站的 Service Worker：頁面被它接管後，WebKit 的請求改走 SW，`page.route` 攔不到，
+    // 全程 route mock 的 spec 會把請求（含 PATCH）送到真正的後端（v1.4.0 fixed §15）。沒有 spec 在測 SW。
+    serviceWorkers: 'block',
   },
 })
