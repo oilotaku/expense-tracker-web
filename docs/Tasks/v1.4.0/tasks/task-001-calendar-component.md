@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 月曆共用元件：日期欄 + 月曆面板 + 日期運算 + 有滑鼠判斷（前端）
-status: pending
+status: done
 parallel: false
 depends_on: []
 affected_files:
@@ -26,11 +26,11 @@ rules: [FE-043, FE-046, FE-047, FE-048, FE-051, FE-052, FE-053, FE-065]
   讀屏用的完整日期文字（`2026 年 12 月 4 日 星期五`）、月份標題（`2026 年 12 月`）、`Asia/Taipei` 的今天。
 - `hooks/useBreakpoint.ts` 加 `useCanHover()`：條件與 Tailwind `can-hover` 變體相同（`(min-width: 48rem) and (hover: hover)`），
   沿用同檔 `useSyncExternalStore` 寫法，server snapshot 為 `false`（→ FE-065 唯一入口）。
-- `<CalendarPanel>`：props `value`（`YYYY-MM-DD` 或空字串）、`today`、`onSelect(ymd)`、`onClose()`。
+- `<CalendarPanel>`：props `value`（`YYYY-MM-DD` 或空字串）、`today`、`onSelect(ymd)`、`autoFocus`、`id`（開關與 Esc 由 `<DateField>` 處理，面板不帶 `onClose`）。
   - 標題列：`‹`（`aria-label="上個月"`）、月份標題（`aria-live="polite"`）、`›`（`aria-label="下個月"`）。
   - 日期格 `role="grid"`，每一天是按鈕，`aria-label` 為完整日期；已選加 `aria-pressed="true"` 或 `aria-selected`，今天在名稱後加「，今天」。
     只有一個日期格在 Tab 順序中（roving tabindex：已選日或今天），打開時焦點移到它。
-  - 鍵盤：←→ 前後一天、↑↓ 前後一週、PageUp／PageDown 前後一個月、Home／End 該週週日／週六、Enter／空白鍵選定、Esc 呼叫 `onClose`。跨月時顯示月份跟著換。
+  - 鍵盤：←→ 前後一天、↑↓ 前後一週、PageUp／PageDown 前後一個月、Home／End 該週週日／週六、Enter／空白鍵選定。跨月時顯示月份跟著換。
   - 底部「今天」「昨天」按鈕，按下即 `onSelect`。
   - 顏色只用既有語意 token（`bg-surface`、`text-text-primary`、`border-border`、`--color-primary-*`），深色與主題色自動跟著；條件樣式用 `cva`（→ FE-052）。
 - `<DateField>`：props `label`、`value`、`onChange(ymd)`、`error?`、`id?`、`name?`、`required?`。
@@ -49,12 +49,12 @@ rules: [FE-043, FE-046, FE-047, FE-048, FE-051, FE-052, FE-053, FE-065]
 
 以下指令皆在 `frontend/` 以容器執行（`FE` = `docker run --rm -v "$PWD/frontend:/app" -v etw-v140-node-modules:/app/node_modules -w /app -e npm_config_cache=/tmp/npm-cache node:24.21.0-alpine sh -c`）：
 
-- [ ] `$FE "npm ci && npx vitest run src/utils/calendar.test.ts src/components/common/CalendarPanel.test.tsx src/components/common/DateField.test.tsx src/hooks/useBreakpoint.test.ts"` 全綠，測試名稱含情境編號：
+- [x] `$FE "npm ci && npx vitest run src/utils/calendar.test.ts src/components/common/CalendarPanel.test.tsx src/components/common/DateField.test.tsx src/hooks/useBreakpoint.test.ts"` 全綠，測試名稱含情境編號：
   S140-01（有滑鼠時點日期欄 → 出現 2026 年 12 月、4 號已選）、S140-04（2027 年 1 月按「上個月」→ 2026 年 12 月，點 31 號 → `onChange('2026-12-31')`）、
   S140-05（今天 2026-12-04、值 2026-11-20，按「昨天」→ `onChange('2026-12-03')` 且關閉）、S140-06（開著時欄位改成 2026-10-05 → 標題 2026 年 10 月、5 號已選）、
   S140-07（Alt+↓ 打開、→ 兩下、Enter → 往後兩天、關閉、焦點回日期欄）、S140-08（Esc → 關閉、值不變、事件不往外傳）、S140-09（點外面 → 關閉、值不變）、
   S140-10（日期格名稱「2026 年 12 月 4 日 星期五」、今天名稱含「今天」、按鈕名稱「選擇日期」）、S140-12（無滑鼠時沒有「選擇日期」按鈕，點欄位不出現月曆）
-- [ ] `$FE "npm ci && npm run lint && npm run typecheck"` 全綠
+- [x] `$FE "npm ci && npm run lint && npm run typecheck"` 全綠
 
 ## 必讀檔（Just-in-time）
 

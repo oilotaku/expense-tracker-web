@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useBreakpoint } from './useBreakpoint'
+import { useBreakpoint, useCanHover } from './useBreakpoint'
 
 interface MockMediaQueryList {
   matches: boolean
@@ -73,5 +73,26 @@ describe('useBreakpoint', () => {
   it('不同 breakpoint 各自查詢對應的 min-width（例如 lg 對應 1024px）', () => {
     renderHook(() => useBreakpoint('lg'))
     expect(registry.has('(min-width: 1024px)')).toBe(true)
+  })
+
+  describe('useCanHover（與 Tailwind can-hover 變體同條件）', () => {
+    const CAN_HOVER_QUERY = '(min-width: 48rem) and (hover: hover)'
+
+    it('S140-12 觸控裝置（不符合 can-hover）回傳 false', () => {
+      const { result } = renderHook(() => useCanHover())
+      expect(result.current).toBe(false)
+      expect(registry.has(CAN_HOVER_QUERY)).toBe(true)
+    })
+
+    it('有滑鼠的電腦回傳 true，條件變更時同步更新', () => {
+      registry.set(CAN_HOVER_QUERY, createMockMediaQueryList(CAN_HOVER_QUERY, true))
+      const { result } = renderHook(() => useCanHover())
+      expect(result.current).toBe(true)
+
+      act(() => {
+        registry.get(CAN_HOVER_QUERY)?.dispatch(false)
+      })
+      expect(result.current).toBe(false)
+    })
   })
 })
