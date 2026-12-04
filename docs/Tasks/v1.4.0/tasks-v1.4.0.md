@@ -4,7 +4,7 @@
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 月曆共用元件：日期欄 + 月曆面板 + 日期運算 + 有滑鼠判斷（前端） | done | — | — | `frontend/src/utils/calendar.ts`、`frontend/src/components/common/CalendarPanel.tsx`、`frontend/src/components/common/DateField.tsx`、`frontend/src/hooks/useBreakpoint.ts` … | — |
+| 001 | 月曆共用元件：日期欄 + 月曆面板 + 日期運算 + 有滑鼠判斷（前端） | done | — | — | `frontend/src/utils/calendar.ts`、`frontend/src/components/common/CalendarPanel.tsx`、`frontend/src/components/common/DateField.tsx`、`frontend/src/hooks/useBreakpoint.ts` … | claude（主 session） |
 | 002 | 交易表單日期與起算日換用月曆、Dialog 的 Esc 讓給月曆（前端） | done | — | 001 | `frontend/src/components/transactions/TransactionFormDialog.tsx`、`frontend/src/components/transactions/RecurringFieldset.tsx`、`frontend/src/components/common/Dialog.tsx` … | claude（主 session） |
 | 003 | 日期選擇框 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | pending | — | 002 | `frontend/e2e/date-picker.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json` | — |
 
