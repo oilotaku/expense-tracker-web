@@ -1,16 +1,16 @@
 # Tasks v1.4.0
 
-> 狀態：進行中（已完成 2/3）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
+> 狀態：進行中（task 已完成 3/3；待收口：手動走查 S140-13／14、`/harness-scan`、合併與部署）　盲點掃描：見 §盲點（無需使用者決議的缺口，皆採保守預設）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
 | 001 | 月曆共用元件：日期欄 + 月曆面板 + 日期運算 + 有滑鼠判斷（前端） | done | — | — | `frontend/src/utils/calendar.ts`、`frontend/src/components/common/CalendarPanel.tsx`、`frontend/src/components/common/DateField.tsx`、`frontend/src/hooks/useBreakpoint.ts` … | claude（主 session） |
 | 002 | 交易表單日期與起算日換用月曆、Dialog 的 Esc 讓給月曆（前端） | done | — | 001 | `frontend/src/components/transactions/TransactionFormDialog.tsx`、`frontend/src/components/transactions/RecurringFieldset.tsx`、`frontend/src/components/common/Dialog.tsx` … | claude（主 session） |
-| 003 | 日期選擇框 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | pending | — | 002 | `frontend/e2e/date-picker.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json` | — |
+| 003 | 日期選擇框 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | done | — | 002 | `frontend/e2e/date-picker.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json` | claude（主 session） |
 
 - [x] task-001
 - [x] task-002
-- [ ] task-003
+- [x] task-003
 
 ## 情境對照
 
@@ -41,6 +41,13 @@ propose 未明寫、拆解時採用的保守預設（不改 scope，只補實作
 4. **點欄位不觸發瀏覽器內建選擇器**：電腦上點日期欄時，攔下可能開內建選擇器的預設行為（Firefox 等），只開網站月曆；年／月／日打字照常。
 5. **減少動態效果**：月曆沒有開關動畫，不受 `prefers-reduced-motion` 影響。
 6. **最多顯示 6 週**：每個月固定 6 列，前後月份的日子顯示為淡色、可點（點了直接選那天）。
+
+## 實際結果（2026-12-04）
+
+- vitest：60 檔 513 個測試全綠（新增 `calendar`、`CalendarPanel`、`DateField`、`useCanHover`、Dialog Esc guard、交易表單與起算日 S140 測試）
+- e2e `date-picker.spec.ts`：Chromium 8/8、Firefox 8/8（對本分支 build，route mock）
+- lint、typecheck、build 全綠；build 後無版控差異
+- 備註：既有測試 S120-08（`TransactionList.test.tsx`）在機器負載高時整套執行曾超過 5 秒上限一次，單獨重跑 3 次與整套重跑皆通過，與本版改動無關
 
 ## 收口清單
 
