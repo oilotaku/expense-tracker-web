@@ -21,8 +21,21 @@ function getServerSnapshot(): boolean {
  * 讀取 `window.matchMedia`（不在 render 期間直接呼叫 `setState`，避免 hydration mismatch）。
  */
 export function useBreakpoint(breakpoint: Breakpoint): boolean {
-  const query = `(min-width: ${BREAKPOINTS[breakpoint]}px)`
+  return useMediaQuery(`(min-width: ${BREAKPOINTS[breakpoint]}px)`)
+}
 
+/** 與 `globals.css` 的 Tailwind `can-hover` 變體同一條件：桌面寬度且真的有 hover（有滑鼠的電腦）。 */
+const CAN_HOVER_QUERY = '(min-width: 48rem) and (hover: hover)'
+
+/**
+ * 有滑鼠的電腦才回 `true`（觸控平板橫向寬度夠但沒有 hover）。給「行為」不同而不只是樣式不同的
+ * 例外情境使用（例：日期欄在電腦上開網站月曆、觸控裝置維持內建選擇器）；純樣式差異仍用 `can-hover:`。
+ */
+export function useCanHover(): boolean {
+  return useMediaQuery(CAN_HOVER_QUERY)
+}
+
+function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const mediaQuery = window.matchMedia(query)

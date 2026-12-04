@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type Re
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { DateField } from '@/components/common/DateField'
 import { Dialog } from '@/components/common/Dialog'
 import { NumericKeypad } from '@/components/common/NumericKeypad'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
@@ -18,6 +19,7 @@ import {
   type RecurringFieldsetValue,
   type RecurringIntervalUnit,
 } from './RecurringFieldset'
+import { todayYmd } from '@/utils/calendar'
 import { formatMoney } from '@/utils/format'
 
 // 顯示時區固定 Asia/Taipei（→ CORE-041，同 TransactionForm.tsx 既有慣例的相同理由）：
@@ -85,17 +87,6 @@ function writeRecentCategoryUid(categoryUid: string): string[] {
   return next
 }
 
-function todayDateInput(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
-  const p = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
-  return `${p.year}-${p.month}-${p.day}`
-}
-
 // value 是 <input type="date"> 的無時間牆鐘字串，視為 Asia/Taipei 當地日期的午夜（§7.1 已把
 // 「日期時間」簡化為單純「日期」，時間分量非本表單使用者可見欄位）。
 function dateInputToApiDatetime(dateValue: string): string {
@@ -110,7 +101,7 @@ function extractDateInput(value: string): string {
 }
 
 function defaultRecurringValue(): RecurringFieldsetValue {
-  return { intervalUnit: 'month', intervalCount: 1, anchorDate: todayDateInput() }
+  return { intervalUnit: 'month', intervalCount: 1, anchorDate: todayYmd() }
 }
 
 const transactionFormSchema = z
@@ -159,7 +150,7 @@ function defaultFormInput(): FormInput {
   return {
     // 預設「支出」（2026-09-29）：使用者的紀錄九成以上是支出，原本預設空白讓每筆都多點一次。
     transactionType: 'expense',
-    transactionDate: todayDateInput(),
+    transactionDate: todayYmd(),
     amount: '',
     categoryUid: '',
     description: '',
@@ -520,19 +511,21 @@ export function TransactionFormDialog({
           </p>
         )}
 
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-text-secondary">日期</span>
-          <input
-            type="date"
-            {...register('transactionDate')}
-            className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
-          />
-          {errors.transactionDate && (
-            <span role="alert" className="text-sm text-danger-500">
-              {errors.transactionDate.message}
-            </span>
+        <Controller
+          control={control}
+          name="transactionDate"
+          render={({ field }) => (
+            <DateField
+              label="日期"
+              name={field.name}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={errors.transactionDate?.message}
+            />
           )}
-        </label>
+        />
 
         <div className="flex flex-col gap-1">
           <span className="text-sm text-text-secondary">金額</span>

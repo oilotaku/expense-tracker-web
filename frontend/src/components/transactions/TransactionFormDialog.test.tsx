@@ -320,3 +320,146 @@ describe('TransactionFormDialog', () => {
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '155' })
   })
 })
+
+// v1.4.0 電腦版日期選擇框：模擬有滑鼠的電腦（can-hover 成立），今天固定為台灣時間 2026-12-04。
+describe('TransactionFormDialog 電腦版日期選擇框', () => {
+  const CAN_HOVER_QUERY = '(min-width: 48rem) and (hover: hover)'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-04T04:00:00Z'))
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((media: string) => ({
+        matches: media.includes('768px') || media === CAN_HOVER_QUERY,
+        media,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    )
+    useListAccountOptionsQuery.mockReturnValue({
+      data: [
+        { account_uid: 'a1', name: '現金', balance: '100.00', currency: 'TWD' },
+        { account_uid: 'a2', name: '銀行', balance: '5000.00', currency: 'TWD' },
+      ],
+    })
+    useListCategoryOptionsQuery.mockReturnValue({
+      data: [
+        { category_uid: 'c1', name: '餐飲' },
+        { category_uid: 'c-other', name: '其他' },
+      ],
+    })
+    __resetToastStoreForTests()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  const EXPENSE_1204 = {
+    transaction_type: 'expense' as const,
+    transaction_date: '2026-12-04T00:00:00+08:00',
+    amount: '120',
+    category_uid: 'c1',
+    description: '午餐',
+    account_uid: 'a1',
+    payment_method: '',
+    recurring: null,
+  }
+
+  it('S140-02 編輯 12/04 的支出，月曆點 1 號後儲存，送出的日期是 2026-12-01', async () => {
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_1204} onSubmit={onSubmit} />)
+
+    fireEvent.click(screen.getByLabelText('日期'))
+    fireEvent.click(screen.getByRole('button', { name: '2026年12月1日星期二' }))
+    expect(screen.getByLabelText('日期')).toHaveValue('2026-12-01')
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      transaction_type: 'expense',
+      transaction_date: '2026-12-01T00:00:00+08:00',
+    })
+  })
+
+  it('S140-03 編輯 12/04 的轉帳，改成 11/30 後儲存，送出的轉帳日期是 2026-11-30', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <TransactionFormDialog
+        open
+        onOpenChange={() => {}}
+        mode="edit"
+        initialValues={{
+          transaction_type: 'transfer',
+          transaction_date: '2026-12-04T00:00:00+08:00',
+          amount: '500',
+          description: '',
+          from_account_uid: 'a1',
+          to_account_uid: 'a2',
+          payment_method: '',
+        }}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
+    fireEvent.click(screen.getByRole('button', { name: '上個月' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026年11月30日星期一' }))
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      transaction_type: 'transfer',
+      transaction_date: '2026-11-30T00:00:00+08:00',
+      from_account_uid: 'a1',
+      to_account_uid: 'a2',
+    })
+  })
+
+  it('S140-08 月曆開著時按 Esc 只關月曆，編輯對話框仍開著、日期不變', () => {
+    const onOpenChange = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={onOpenChange} mode="edit" initialValues={EXPENSE_1204} onSubmit={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape', code: 'Escape' })
+
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('日期')).toHaveValue('2026-12-04')
+  })
+
+  it('S140-11 新增交易勾選固定收支，起算日也出現同樣的月曆', () => {
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={vi.fn()} />)
+
+    fireEvent.click(screen.getByLabelText('固定收支'))
+    const anchorInput = screen.getByLabelText('起算日')
+    fireEvent.click(anchorInput)
+
+    expect(screen.getAllByRole('grid')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '2026年12月15日星期二' }))
+    expect(anchorInput).toHaveValue('2026-12-15')
+    expect(screen.getByLabelText('日期')).toHaveValue('2026-12-04')
+  })
+
+  it('日期清空後按儲存：擋下送出，焦點移到日期欄', async () => {
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_1204} onSubmit={onSubmit} />)
+
+    fireEvent.change(screen.getByLabelText('日期'), { target: { value: '' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('日期')).toHaveFocus()
+  })
+})

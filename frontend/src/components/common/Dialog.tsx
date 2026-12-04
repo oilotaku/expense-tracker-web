@@ -25,6 +25,13 @@ const INSTANT_TRANSITION = { duration: 0 } as const
  * `md:items-center`），animation 只疊加 opacity/位移/縮放，避免與定位樣式互相覆寫。
  * `prefers-reduced-motion` 時（`→ useReducedMotion`）關閉進出場動畫，直接切換到最終狀態。
  */
+// 內容裡有自己會處理 Esc 的展開元件（例：`<DateField>` 的月曆開著時外層帶 `data-dialog-esc-guard`），
+// 焦點在其中時 Esc 只交給它處理，不關閉整個 Dialog。
+function handleEscapeKeyDown(event: KeyboardEvent): void {
+  const target = event.target
+  if (target instanceof Element && target.closest('[data-dialog-esc-guard]')) event.preventDefault()
+}
+
 export function Dialog({ open, onOpenChange, title, description, children, className }: DialogProps): ReactNode {
   const reducedMotion = useReducedMotion()
 
@@ -43,7 +50,7 @@ export function Dialog({ open, onOpenChange, title, description, children, class
               />
             </RadixDialog.Overlay>
             <div className="fixed inset-0 z-50 flex flex-col items-stretch justify-end md:items-center md:justify-center md:p-4 short:p-0">
-              <RadixDialog.Content asChild forceMount>
+              <RadixDialog.Content asChild forceMount onEscapeKeyDown={handleEscapeKeyDown}>
                 <motion.div
                   // 行動端 BottomSheet 貼齊螢幕底，底部 padding 多加 safe-area 避開 iPhone Home 橫條。
                   // 面板本身不捲動：標題固定，只有下方內容區捲（見下），內容裡的 sticky 元素才能乾淨地
