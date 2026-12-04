@@ -70,6 +70,15 @@ describe('DateField', () => {
   describe('有滑鼠的電腦', () => {
     beforeEach(() => stubCanHover(true))
 
+    it('disabled 時日期欄與「選擇日期」按鈕都停用，點欄位不開月曆', () => {
+      render(<DateField label="起算日" value="2026-12-04" onChange={() => {}} disabled />)
+      const input = screen.getByLabelText('起算日')
+      expect(input).toBeDisabled()
+      expect(screen.getByRole('button', { name: '選擇日期' })).toBeDisabled()
+      fireEvent.click(input)
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    })
+
     it('S140-10 日期欄旁有「選擇日期」按鈕，關著時 aria-expanded=false', () => {
       setup()
       expect(screen.getByRole('button', { name: '選擇日期' })).toHaveAttribute('aria-expanded', 'false')

@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 交易表單日期與起算日換用月曆、Dialog 的 Esc 讓給月曆（前端）
-status: pending
+status: done
 parallel: false
 depends_on: [task-001]
 affected_files:
@@ -11,6 +11,8 @@ affected_files:
   - frontend/src/components/transactions/RecurringFieldset.test.tsx
   - frontend/src/components/common/Dialog.tsx
   - frontend/src/components/common/Dialog.test.tsx
+  - frontend/src/components/common/DateField.tsx       # 實作時追加：起算日有停用狀態，DateField 補 disabled
+  - frontend/src/components/common/DateField.test.tsx
 estimated_hours: 4
 rules: [FE-043, FE-048, FE-053]
 ---
@@ -25,13 +27,13 @@ rules: [FE-043, FE-048, FE-053]
 
 `FE` 同 task-001：
 
-- [ ] `$FE "npm ci && npx vitest run src/components/transactions/TransactionFormDialog.test.tsx src/components/transactions/RecurringFieldset.test.tsx src/components/common/Dialog.test.tsx"` 全綠，測試名稱含情境編號：
+- [x] `$FE "npm ci && npx vitest run src/components/transactions/TransactionFormDialog.test.tsx src/components/transactions/RecurringFieldset.test.tsx src/components/common/Dialog.test.tsx"` 全綠，測試名稱含情境編號：
   S140-02（編輯 12/04 的支出，月曆點 1 號後儲存 → 送出 `transaction_date` 為 `2026-12-01T00:00:00+08:00`）、
   S140-03（編輯 12/04 的轉帳，改成 11/30 → 送出的轉帳 `transaction_date` 為 `2026-11-30T00:00:00+08:00`）、
   S140-08（Dialog 內月曆開著時按 Esc → 月曆關閉、Dialog 仍開著；月曆關著時按 Esc → Dialog 照常關閉）、
   S140-11（新增交易勾選固定收支 → 起算日有「選擇日期」按鈕，月曆選日後 `anchorDate` 更新）
-- [ ] `$FE "npm ci && npm run lint && npm run typecheck && npm run test -- --run && npm run build"` 全綠
-- [ ] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
+- [x] `$FE "npm ci && npm run lint && npm run typecheck && npm run test -- --run && npm run build"` 全綠
+- [x] `git diff --exit-code` 在 build 後無差異（→ CORE-144）
 
 ## 必讀檔（Just-in-time）
 

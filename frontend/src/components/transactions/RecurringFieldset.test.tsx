@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecurringFieldset, type RecurringFieldsetValue } from './RecurringFieldset'
 
 const BASE_VALUE: RecurringFieldsetValue = {
@@ -8,7 +8,29 @@ const BASE_VALUE: RecurringFieldsetValue = {
   anchorDate: '2026-09-15',
 }
 
+// 起算日改用 <DateField>（v1.4.0），它透過 matchMedia 判斷是否為有滑鼠的電腦；jsdom 沒有 matchMedia，
+// 預設模擬觸控裝置（內建日期欄），需要電腦版月曆的測試再改成 true。
+const CAN_HOVER_QUERY = '(min-width: 48rem) and (hover: hover)'
+
+function stubCanHover(canHover: boolean): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((media: string) => ({
+      matches: media === CAN_HOVER_QUERY ? canHover : false,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  )
+}
+
 describe('RecurringFieldset', () => {
+  beforeEach(() => stubCanHover(false))
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
   it('預設 render 顯示週/月/年三個單位選項，且目前單位為 aria-pressed', () => {
     render(<RecurringFieldset value={BASE_VALUE} onChange={() => {}} />)
 
@@ -71,5 +93,18 @@ describe('RecurringFieldset', () => {
     expect(screen.getByRole('button', { name: '週' })).toBeDisabled()
     expect(screen.getByLabelText('每幾個月執行一次（1–99）')).toBeDisabled()
     expect(screen.getByLabelText('起算日')).toBeDisabled()
+  })
+
+  it('S140-11 電腦上起算日有「選擇日期」按鈕，月曆選日後回報新的 anchorDate', () => {
+    stubCanHover(true)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-04T04:00:00Z'))
+    const onChange = vi.fn()
+    render(<RecurringFieldset value={BASE_VALUE} onChange={onChange} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '選擇日期' }))
+    fireEvent.click(screen.getByRole('button', { name: '2026 年 9 月 20 日 星期日' }))
+
+    expect(onChange).toHaveBeenCalledWith({ ...BASE_VALUE, anchorDate: '2026-09-20' })
   })
 })

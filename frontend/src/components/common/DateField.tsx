@@ -15,6 +15,7 @@ export interface DateFieldProps {
   error?: string
   id?: string
   name?: string
+  disabled?: boolean
 }
 
 // closed：關閉；open：滑鼠點日期欄打開（焦點留在欄位可打字）；open-focus：按鈕或 Alt+↓ 打開（焦點移到已選日）
@@ -33,7 +34,7 @@ const dateInput = cva('min-h-11 w-full rounded-md border border-border bg-surfac
  * 月曆在欄位正下方展開於版面中（Dialog 內容區會捲動，浮層會被裁切）；觸控裝置維持內建選擇器。
  * 月曆開著時外層帶 `data-dialog-esc-guard`，共用 `<Dialog>` 據此讓 Esc 只關月曆。
  */
-export function DateField({ label, value, onChange, onBlur, error, id, name }: DateFieldProps): ReactNode {
+export function DateField({ label, value, onChange, onBlur, error, id, name, disabled = false }: DateFieldProps): ReactNode {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const panelId = `${inputId}-calendar`
@@ -42,7 +43,7 @@ export function DateField({ label, value, onChange, onBlur, error, id, name }: D
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [openState, setOpenState] = useState<OpenState>('closed')
-  const open = canHover && openState !== 'closed'
+  const open = canHover && !disabled && openState !== 'closed'
 
   // 點整組以外的地方就關閉（日期不變）
   useEffect(() => {
@@ -111,6 +112,7 @@ export function DateField({ label, value, onChange, onBlur, error, id, name }: D
           name={name}
           type="date"
           value={value}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
           onClick={canHover ? handleInputClick : undefined}
@@ -123,6 +125,7 @@ export function DateField({ label, value, onChange, onBlur, error, id, name }: D
             type="button"
             aria-label="選擇日期"
             aria-expanded={open}
+            disabled={disabled}
             aria-controls={open ? panelId : undefined}
             onClick={() => (open ? close(true) : setOpenState('open-focus'))}
             className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"

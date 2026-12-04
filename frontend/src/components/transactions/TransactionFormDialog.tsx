@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type Re
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { DateField } from '@/components/common/DateField'
 import { Dialog } from '@/components/common/Dialog'
 import { NumericKeypad } from '@/components/common/NumericKeypad'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
@@ -520,19 +521,20 @@ export function TransactionFormDialog({
           </p>
         )}
 
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-text-secondary">日期</span>
-          <input
-            type="date"
-            {...register('transactionDate')}
-            className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
-          />
-          {errors.transactionDate && (
-            <span role="alert" className="text-sm text-danger-500">
-              {errors.transactionDate.message}
-            </span>
+        <Controller
+          control={control}
+          name="transactionDate"
+          render={({ field }) => (
+            <DateField
+              label="日期"
+              name={field.name}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={errors.transactionDate?.message}
+            />
           )}
-        </label>
+        />
 
         <div className="flex flex-col gap-1">
           <span className="text-sm text-text-secondary">金額</span>

@@ -105,6 +105,30 @@ describe('Dialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('S140-08 焦點在 data-dialog-esc-guard 內（月曆開著）時按 ESC 不關閉 dialog', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <Dialog open onOpenChange={onOpenChange} title="標題文字">
+        <div data-dialog-esc-guard="">
+          <input aria-label="日期" />
+        </div>
+      </Dialog>,
+    )
+    fireEvent.keyDown(screen.getByLabelText('日期'), { key: 'Escape', code: 'Escape' })
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('焦點在 guard 以外時按 ESC 照常關閉 dialog', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <Dialog open onOpenChange={onOpenChange} title="標題文字">
+        <input aria-label="明細" />
+      </Dialog>,
+    )
+    fireEvent.keyDown(screen.getByLabelText('明細'), { key: 'Escape', code: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('開啟時 focus 進入 dialog 內，且 Tab 循環不跳到 dialog 外的元素', async () => {
     render(<Harness onOpenChange={() => {}} />)
     const dialog = screen.getByRole('dialog')

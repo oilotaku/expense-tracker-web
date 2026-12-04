@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { useId } from 'react'
+import { DateField } from '@/components/common/DateField'
 
 export type RecurringIntervalUnit = 'week' | 'month' | 'year'
 
@@ -134,23 +135,14 @@ export function RecurringFieldset({
         )}
       </label>
 
-      <label htmlFor={anchorDateId} className="flex flex-col gap-1">
-        <span className="text-sm text-text-secondary">起算日</span>
-        <input
-          id={anchorDateId}
-          type="date"
-          value={value.anchorDate}
-          disabled={disabled}
-          onChange={(event) => handleAnchorDateChange(event.target.value)}
-          aria-invalid={Boolean(errors?.anchorDate)}
-          className="min-h-11 rounded-md border border-border bg-surface px-3 text-text-primary"
-        />
-        {errors?.anchorDate && (
-          <span role="alert" className="text-sm text-danger-500">
-            {errors.anchorDate}
-          </span>
-        )}
-      </label>
+      <DateField
+        id={anchorDateId}
+        label="起算日"
+        value={value.anchorDate}
+        disabled={disabled}
+        onChange={handleAnchorDateChange}
+        error={errors?.anchorDate}
+      />
     </fieldset>
   )
 }
