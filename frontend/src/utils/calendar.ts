@@ -1,6 +1,8 @@
 // 月曆用的純日期運算（→ FE-047）：一律以 `YYYY-MM-DD` 字串進出，內部用 UTC 的 Date 運算，
 // 結果不受執行環境時區影響；「今天」固定以台灣時間判斷，交易表單預設日期也用這裡的 `todayYmd`（→ FE-043、FE-044）。
-// 顯示用文字（月份標題、讀屏完整日期）在 `utils/datetime.ts`（→ FE-040）。
+// 顯示用文字（月份標題、讀屏完整日期）與時區常數都在 `utils/datetime.ts`（→ FE-040）。
+
+import { APP_TIMEZONE } from './datetime'
 
 export interface YearMonth {
   year: number
@@ -16,7 +18,6 @@ export interface CalendarDay {
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'] as const
 const DAY_MS = 86_400_000
-const APP_TIMEZONE = 'Asia/Taipei'
 
 export const WEEKDAY_LABELS: readonly string[] = WEEKDAY_NAMES
 
@@ -99,7 +100,6 @@ export function monthGrid(yearMonth: YearMonth): CalendarDay[][] {
   }
   return weeks
 }
-
 
 export function todayYmd(now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
