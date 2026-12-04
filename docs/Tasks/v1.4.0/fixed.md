@@ -133,3 +133,25 @@
 - **修正**: 按鈕名稱改為「選擇{欄位名稱}」（「選擇日期」「選擇起算日」）。新增元件測試。
 - **rule**: NONE
 - **後續**: 無。
+
+## §13 — 時區名稱在 calendar.ts 另寫一份，datetime.ts 又寫死 +08:00
+
+- **time**: 2026-12-04T16:20:47+08:00
+- **commit**: `cafe561`
+- **files**: `frontend/src/utils/datetime.ts`、`frontend/src/utils/calendar.ts`
+- **問題**: `/harness-scan` 前端區指出時區有三份：`calendar.ts` 的 `APP_TIMEZONE`、`datetime.ts` 的 `TZ`、`fromPlainDate` 寫死的 `+08:00`；改時區要動多處。
+- **根因**: `datetime.ts` 的時區常數原本不對外，新 util 需要時區時另寫一份，沒有把既有常數改成共用出口（同 §2 的「新增程式沒先找既有同義實作」）。
+- **修正**: `datetime.ts` 改為 `export const APP_TIMEZONE`，檔內與 `calendar.ts` 一律引用它；純日期改以 UTC 中午建 Date（在 UTC−12～UTC+11 的顯示時區都是同一天），不再寫死 offset。既有測試全綠（vitest 519）。
+- **rule**: FE-040
+- **後續**: 專案仍沒有 FE-040 所說的 `constants/timezone.ts`，目前以 `utils/datetime.ts` 的 `APP_TIMEZONE` 為唯一來源；`PeriodSelector`、`TradeFormDialog`、`RealizedGainsSection` 仍各自寫 `'Asia/Taipei'`（舊程式，見 scan 報告）。
+
+## §14 — 月曆每次重繪為 42 個日格各建一個 Intl.DateTimeFormat
+
+- **time**: 2026-12-04T16:20:47+08:00
+- **commit**: `cafe561`
+- **files**: `frontend/src/utils/datetime.ts`
+- **問題**: `/harness-scan` 前端區指出 `formatFullDate` 每次呼叫都 `new Intl.DateTimeFormat`；月曆每按一次方向鍵重繪 42 格，就建 42 個格式器（實際約毫秒級）。
+- **根因**: 照既有 `formatDate` 等函式「呼叫時建格式器」的寫法新增，沒有考慮月曆是一次大量呼叫的情境；專案沒啟用 React Compiler。
+- **修正**: 兩個月曆用格式器改為模組層常數，函式只呼叫 `.format`。
+- **rule**: FE-006
+- **後續**: 無。既有 `formatDate` 等函式在清單中逐列呼叫，同樣可改，未在本版處理。
