@@ -112,9 +112,10 @@ struct BuyTradeFormView: View {
                         ForEach(AssetType.allCases) { Text($0.label).tag($0) }
                     }
                     .onChange(of: type) { _, t in if !t.units.contains(unit) { unit = t.units[0] } }
-                    TextField(type.namePlaceholder, text: $name)
-                        .textInputAutocapitalization(type == .us_stock ? .characters : .never)
-                        .autocorrectionDisabled()
+                    ComposingTextField(
+                        placeholder: type.namePlaceholder, text: $name,
+                        autocapitalization: type == .us_stock ? .allCharacters : .none, autocorrection: .no
+                    )
                     TradeQuantityRow(label: "數量", quantity: $quantity, unit: $unit, units: type.units)
                     TextField("實付金額（含手續費）", text: $amount).keyboardType(.decimalPad)
                     DatePicker("成交日期", selection: $date, in: ...Date(), displayedComponents: .date)

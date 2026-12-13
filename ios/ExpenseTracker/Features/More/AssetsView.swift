@@ -278,9 +278,10 @@ private struct AssetFormView: View {
                     } else {
                         LabeledContent("類型", value: type.label)
                     }
-                    TextField(type.namePlaceholder, text: $name)
-                        .textInputAutocapitalization(type == .us_stock ? .characters : .never)
-                        .autocorrectionDisabled()
+                    ComposingTextField(
+                        placeholder: type.namePlaceholder, text: $name,
+                        autocapitalization: type == .us_stock ? .allCharacters : .none, autocorrection: .no
+                    )
                     HStack {
                         TextField("數量", text: $quantity).keyboardType(.decimalPad)
                         if type.units.count > 1 {
@@ -375,7 +376,7 @@ private struct LiabilityFormView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("名稱", text: $name)
+                ComposingTextField(placeholder: "名稱", text: $name)
                 if let l = liability, LiabilityEditing.isPaidOff(l.amount.value) {
                     LabeledContent("金額", value: "已還清")
                 } else {

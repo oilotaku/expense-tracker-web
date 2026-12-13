@@ -109,7 +109,7 @@ private struct AccountFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("名稱", text: $name)
+                    ComposingTextField(placeholder: "名稱", text: $name)
                     TextField("餘額", text: $balance).keyboardType(.numbersAndPunctuation)
                     if account == nil {
                         Picker("幣別", selection: $currency) {
@@ -267,7 +267,7 @@ private struct CategoryFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("名稱", text: $name)
+                    ComposingTextField(placeholder: "名稱", text: $name)
                     if duplicate { Text("已存在同名分類").font(.caption).foregroundStyle(Theme.danger) }
                 }
                 Section("顏色") { SwatchPicker(selection: $color) }
