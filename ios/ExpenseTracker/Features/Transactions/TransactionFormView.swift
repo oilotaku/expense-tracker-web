@@ -68,8 +68,7 @@ struct TransactionFormView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             DatePicker("日期", selection: $date, displayedComponents: .date)
-                            TextField("明細", text: $description)
-                                .onChange(of: description) { _, v in if v.count > 255 { description = String(v.prefix(255)) } }
+                            ComposingTextField(placeholder: "明細", text: $description, maxLength: 255)
                             Divider()
                             AccountPicker(label: type == .transfer ? "轉出帳戶" : "帳戶", showCurrency: true, selection: $accountUID)
                             if type == .transfer {
