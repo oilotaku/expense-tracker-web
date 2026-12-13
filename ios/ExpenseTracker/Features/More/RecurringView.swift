@@ -132,7 +132,7 @@ struct RecurringFormView: View {
                             Text("收入").tag(TransactionKind.income)
                         }
                         .pickerStyle(.segmented)
-                        TextField("描述", text: $description)
+                        ComposingTextField(placeholder: "描述", text: $description)
                     } else if let l = liability {
                         LabeledContent("負債", value: l.name)
                     }
