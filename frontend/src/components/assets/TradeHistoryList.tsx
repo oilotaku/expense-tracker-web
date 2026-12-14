@@ -87,6 +87,7 @@ export function TradeHistoryList(): ReactNode {
                     {trade.asset_name}
                     {trade.has_removed_holding && <span className="ml-2 text-xs text-text-secondary">（持股已刪除）</span>}
                   </span>
+                  {trade.is_estimated === true && <span className="text-sm text-text-secondary">定期定額（估算）</span>}
                   <span className="tabular-nums text-text-secondary">
                     {trade.input_quantity} {trade.input_unit} · {formatAmount(trade.amount)}
                   </span>

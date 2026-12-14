@@ -107,6 +107,38 @@ async def _make_liability(db: AsyncSession, user_uid: UUID, amount: Decimal) -> 
     return liability.liability_uid
 
 
+async def test_s150_24_dca_rule_is_excluded_from_recurring_transaction_generation(
+    db: AsyncSession,
+) -> None:
+    user_uid = await _make_user(db, "s150-dca-service@example.com")
+    account_uid = await _make_account(db, user_uid)
+    rule = RecurringRule(
+        user_uid=user_uid,
+        account_uid=account_uid,
+        category_uid=None,
+        description="定期定額 0056",
+        amount=Decimal("3000.00"),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2027, 1, 5),
+        last_generated_date=date(2027, 1, 4),
+        asset_name="0056",
+        days_of_month=[5, 15, 25],
+        fee=Decimal("1.00"),
+        created_by=user_uid,
+        updated_by=user_uid,
+    )
+    db.add(rule)
+    await db.flush()
+
+    generated = await RecurringService(db).generate_due_transactions(as_of=date(2027, 1, 5))
+
+    assert generated == []
+    assert rule.last_generated_date == date(2027, 1, 4)
+
+
 class TestClampDayOfMonth:
     def test_day_within_month_is_unchanged(self) -> None:
         assert clamp_day_of_month(2026, 1, 15) == 15

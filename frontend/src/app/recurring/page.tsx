@@ -26,6 +26,9 @@ import {
 } from '@/lib/api/transactionsApi'
 import { useListLiabilitiesQuery } from '@/lib/api/assetsApi'
 import { formatMoney } from '@/utils/format'
+import { DcaRuleFormDialog } from '@/components/recurring/DcaRuleFormDialog'
+import { DcaRuleList } from '@/components/recurring/DcaRuleList'
+import type { DcaRuleResponse } from '@/lib/api/dcaRulesApi'
 
 const MIN_INTERVAL_COUNT = 1
 const MAX_INTERVAL_COUNT = 99
@@ -701,6 +704,9 @@ function RecurringRuleList(): ReactNode {
 }
 
 export default function RecurringRulesPage(): ReactNode {
+  const [isDcaFormOpen, setIsDcaFormOpen] = useState(false)
+  const [editingDcaRule, setEditingDcaRule] = useState<DcaRuleResponse | null>(null)
+
   return (
     <AuthGuard>
       <AppShell>
@@ -708,6 +714,15 @@ export default function RecurringRulesPage(): ReactNode {
           <h1 className="text-2xl font-bold text-text-primary md:text-3xl">週期性交易</h1>
           <RecurringRuleForm />
           <RecurringRuleList />
+          <DcaRuleList
+            onCreate={() => { setEditingDcaRule(null); setIsDcaFormOpen(true) }}
+            onEdit={(rule) => { setEditingDcaRule(rule); setIsDcaFormOpen(true) }}
+          />
+          <DcaRuleFormDialog
+            open={isDcaFormOpen}
+            rule={editingDcaRule}
+            onClose={() => { setIsDcaFormOpen(false); setEditingDcaRule(null) }}
+          />
         </main>
       </AppShell>
     </AuthGuard>

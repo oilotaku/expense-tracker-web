@@ -52,10 +52,114 @@ class RecurringRuleRepository:
         await self.db.flush()
         return rule
 
+    async def create_dca(
+        self,
+        *,
+        user_uid: UUID,
+        account_uid: UUID,
+        asset_name: str,
+        amount: Decimal,
+        days_of_month: list[int],
+        fee: Decimal,
+        anchor_date: date,
+        created_by: UUID,
+    ) -> RecurringRule:
+        rule = RecurringRule(
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=None,
+            description=f"定期定額 {asset_name}",
+            amount=amount,
+            transaction_type=TransactionType.TRADE,
+            payment_method="",
+            interval_unit=RecurringIntervalUnit.MONTH,
+            interval_count=1,
+            anchor_date=anchor_date,
+            asset_name=asset_name,
+            days_of_month=days_of_month,
+            fee=fee,
+            created_by=created_by,
+            updated_by=created_by,
+        )
+        self.db.add(rule)
+        await self.db.flush()
+        return rule
+
+    async def list_dca_by_user_uid(self, user_uid: UUID) -> Sequence[RecurringRule]:
+        stmt = (
+            select(RecurringRule)
+            .where(
+                RecurringRule.user_uid == user_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .order_by(RecurringRule.created_at)
+        )
+        return (await self.db.execute(stmt)).scalars().all()
+
+    async def find_dca_by_recurring_rule_uid(
+        self, recurring_rule_uid: UUID, user_uid: UUID
+    ) -> RecurringRule | None:
+        stmt = select(RecurringRule).where(
+            RecurringRule.recurring_rule_uid == recurring_rule_uid,
+            RecurringRule.user_uid == user_uid,
+            RecurringRule.is_deleted.is_(False),
+            RecurringRule.transaction_type == TransactionType.TRADE,
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def update_dca_fields(
+        self,
+        rule: RecurringRule,
+        *,
+        account_uid: UUID | None,
+        asset_name: str | None,
+        amount: Decimal | None,
+        days_of_month: list[int] | None,
+        fee: Decimal | None,
+        anchor_date: date | None,
+        is_active: bool | None,
+        updated_by: UUID,
+        today: date | None = None,
+    ) -> RecurringRule:
+        current = today or to_api_tz(now_utc()).date()
+        reschedules = (
+            (account_uid is not None and account_uid != rule.account_uid)
+            or (asset_name is not None and asset_name != rule.asset_name)
+            or (days_of_month is not None and days_of_month != (rule.days_of_month or []))
+        )
+        if account_uid is not None:
+            rule.account_uid = account_uid
+        if asset_name is not None:
+            rule.asset_name = asset_name
+            rule.description = f"定期定額 {asset_name}"
+        if amount is not None:
+            rule.amount = amount
+        if days_of_month is not None:
+            rule.days_of_month = days_of_month
+        if fee is not None:
+            rule.fee = fee
+        if anchor_date is not None:
+            rule.anchor_date = anchor_date
+        if is_active is not None:
+            if is_active and not rule.is_active:
+                _skip_paused_due_dates(rule, current)
+            rule.is_active = is_active
+        if reschedules:
+            # 換扣款日／標的／帳戶只往後生效：進度推到昨天，新排程裡已經過去的扣款日不回頭補記
+            _skip_paused_due_dates(rule, current)
+        rule.updated_by = updated_by
+        await self.db.flush()
+        return rule
+
     async def list_by_user_uid(self, user_uid: UUID) -> Sequence[RecurringRule]:
         stmt = (
             select(RecurringRule)
-            .where(RecurringRule.user_uid == user_uid, RecurringRule.is_deleted.is_(False))
+            .where(
+                RecurringRule.user_uid == user_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.transaction_type != TransactionType.TRADE,
+            )
             .order_by(RecurringRule.created_at)
         )
         return (await self.db.execute(stmt)).scalars().all()
@@ -67,6 +171,7 @@ class RecurringRuleRepository:
             RecurringRule.recurring_rule_uid == recurring_rule_uid,
             RecurringRule.user_uid == user_uid,
             RecurringRule.is_deleted.is_(False),
+            RecurringRule.transaction_type != TransactionType.TRADE,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
@@ -173,6 +278,7 @@ class RecurringRuleRepository:
                 Account.is_deleted.is_(False),
                 RecurringRule.is_deleted.is_(False),
                 RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type != TransactionType.TRADE,
                 or_(
                     RecurringRule.last_generated_date.is_(None),
                     RecurringRule.last_generated_date < today,
@@ -180,6 +286,35 @@ class RecurringRuleRepository:
             )
         )
         return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
+
+    async def list_pending_dca(self) -> list[tuple[RecurringRule, str]]:
+        """啟用中且帳戶未刪除的定期定額規則與帳戶幣別。"""
+        stmt = (
+            select(RecurringRule, Account.currency)
+            .join(Account, Account.account_uid == RecurringRule.account_uid)
+            .where(
+                Account.is_deleted.is_(False),
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .order_by(RecurringRule.created_at)
+        )
+        return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
+
+    async def find_dca_for_update(self, recurring_rule_uid: UUID) -> RecurringRule | None:
+        stmt = (
+            select(RecurringRule)
+            .where(
+                RecurringRule.recurring_rule_uid == recurring_rule_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
 
 
 def _skip_due_dates_in_paid_period(rule: RecurringRule) -> None:

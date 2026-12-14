@@ -15,7 +15,17 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, Date, Enum, ForeignKey, Numeric, String
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    CheckConstraint,
+    Date,
+    Enum,
+    ForeignKey,
+    Numeric,
+    SmallInteger,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import BaseModel, public_uid
@@ -36,8 +46,8 @@ class RecurringRule(BaseModel):
     account_uid: Mapped[UUID] = mapped_column(
         ForeignKey("accounts.account_uid"), nullable=False, index=True
     )
-    category_uid: Mapped[UUID] = mapped_column(
-        ForeignKey("categories.category_uid"), nullable=False, index=True
+    category_uid: Mapped[UUID | None] = mapped_column(
+        ForeignKey("categories.category_uid"), nullable=True, index=True
     )
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
@@ -81,6 +91,9 @@ class RecurringRule(BaseModel):
     liability_uid: Mapped[UUID | None] = mapped_column(
         ForeignKey("liabilities.liability_uid", ondelete="SET NULL"), nullable=True, index=True
     )
+    asset_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    days_of_month: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger), nullable=True)
+    fee: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     # 使用者暫停/恢復（與 is_deleted 語意不同：暫停仍保留規則、清單可見，只是服務層跳過產生；
     # is_deleted 是刪除，兩者互相獨立）
     is_active: Mapped[bool] = mapped_column(
@@ -94,5 +107,13 @@ class RecurringRule(BaseModel):
         CheckConstraint(
             "liability_uid IS NULL OR transaction_type = 'expense'",
             name="liability_requires_expense",
+        ),
+        CheckConstraint(
+            "(transaction_type = 'trade' AND asset_name IS NOT NULL "
+            "AND days_of_month IS NOT NULL AND cardinality(days_of_month) BETWEEN 1 AND 28 "
+            "AND fee IS NOT NULL AND fee >= 0) OR "
+            "(transaction_type <> 'trade' AND asset_name IS NULL AND days_of_month IS NULL "
+            "AND fee IS NULL AND category_uid IS NOT NULL)",
+            name="dca_shape",
         ),
     )

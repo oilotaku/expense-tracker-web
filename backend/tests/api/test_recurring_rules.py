@@ -1,13 +1,16 @@
 """週期性交易規則 API：`interval_unit` / `interval_count` / `anchor_date`（design-spec §12.3）。"""
 
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.recurring_rule import RecurringRule
+from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
+from app.models.transaction import TransactionType
+from app.models.user import User
 
 _PASSWORD = "correct horse battery"
 
@@ -655,3 +658,109 @@ async def test_s130_12_create_recurring_rule_with_trade_type_returns_422(
         f"/api/v1/recurring-rules/{rule_uid}", json={"transaction_type": "trade"}
     )
     assert patch_res.status_code == 422
+
+
+async def test_s150_24_recurring_rule_list_excludes_dca_and_keeps_legacy_fields(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "recur-s150-24@example.com")
+    account_uid, category_uid = await _make_account_and_category(client)
+    user_uid = (
+        await db.execute(select(User.user_uid).where(User.email == "recur-s150-24@example.com"))
+    ).scalar_one()
+    fixed_res = await client.post(
+        "/api/v1/recurring-rules",
+        json={
+            "account_uid": account_uid,
+            "category_uid": category_uid,
+            "description": "測試支出",
+            "amount": "300.00",
+            "transaction_type": "expense",
+            "payment_method": "現金",
+            "anchor_date": "2027-01-05",
+        },
+    )
+    assert fixed_res.status_code == 201
+    dca_rule = RecurringRule(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        category_uid=None,
+        description="定期定額 0056",
+        amount=Decimal("3000.00"),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2027, 1, 5),
+        asset_name="0056",
+        days_of_month=[5, 15, 25],
+        fee=Decimal("1.00"),
+        created_by=user_uid,
+        updated_by=user_uid,
+    )
+    db.add(dca_rule)
+    await db.flush()
+
+    response = await client.get("/api/v1/recurring-rules")
+
+    assert response.status_code == 200
+    items = response.json()["data"]["items"]
+    assert len(items) == 1
+    assert items[0] == fixed_res.json()["data"]
+    assert set(items[0]) == {
+        "recurring_rule_uid",
+        "account_uid",
+        "category_uid",
+        "description",
+        "amount",
+        "transaction_type",
+        "payment_method",
+        "interval_unit",
+        "interval_count",
+        "anchor_date",
+        "last_generated_year_month",
+        "liability_uid",
+        "is_active",
+    }
+
+
+async def test_s150_24_dca_rule_single_get_patch_and_delete_return_404_without_changes(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "recur-s150-single@example.com")
+    account_uid, _category_uid = await _make_account_and_category(client)
+    user_uid = (
+        await db.execute(select(User.user_uid).where(User.email == "recur-s150-single@example.com"))
+    ).scalar_one()
+    rule = RecurringRule(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        category_uid=None,
+        description="定期定額 0056",
+        amount=Decimal("3000.00"),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2027, 1, 5),
+        asset_name="0056",
+        days_of_month=[5, 15, 25],
+        fee=Decimal("1.00"),
+        created_by=user_uid,
+        updated_by=user_uid,
+    )
+    db.add(rule)
+    await db.flush()
+
+    get_res = await client.get(f"/api/v1/recurring-rules/{rule.recurring_rule_uid}")
+    patch_res = await client.patch(
+        f"/api/v1/recurring-rules/{rule.recurring_rule_uid}", json={"description": "修改"}
+    )
+    delete_res = await client.delete(f"/api/v1/recurring-rules/{rule.recurring_rule_uid}")
+
+    assert get_res.status_code == 404
+    assert patch_res.status_code == 404
+    assert delete_res.status_code == 404
+    await db.refresh(rule)
+    assert rule.description == "定期定額 0056"
+    assert rule.is_deleted is False

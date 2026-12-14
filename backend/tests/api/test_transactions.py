@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_pricing_service
 from app.main import app
+from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
+from app.models.stock_close_price import StockClosePrice
+from app.models.transaction import TransactionType
 from app.services.asset_trade_service import AssetTradeService
+from app.services.dca_service import DcaService
 
 _PASSWORD = "correct horse battery"
 
@@ -1132,6 +1136,69 @@ async def test_s130_10_list_returns_trade_summary_and_filter_by_trade(
 
     detail = await client.get(f"/api/v1/transactions/{buy_tx}")
     assert detail.json()["data"]["trade"]["side"] == "buy"
+
+
+async def test_s150_26_transaction_trade_summary_marks_estimated_buy(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "tx-s150-26@example.com")
+    account_uid = await _create_account(client)
+    me = await client.get("/api/v1/auth/me")
+    user_uid = UUID(me.json()["data"]["user_uid"])
+    await AssetTradeService(db).buy(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        asset_type="stock",
+        name="0056",
+        quantity=Decimal("10"),
+        unit="股",
+        amount=Decimal("360.00"),
+        trade_date=date(2026, 12, 1),
+    )
+    rule = RecurringRule(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        category_uid=None,
+        description="定期定額 0056",
+        amount=Decimal("3000.00"),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2027, 1, 1),
+        asset_name="0056",
+        days_of_month=[5],
+        fee=Decimal("1.00"),
+        created_at=datetime(2026, 12, 20, 4, 0, tzinfo=UTC),
+        created_by=user_uid,
+        updated_by=user_uid,
+    )
+    db.add(rule)
+    for day, price in ((4, "36.00"), (5, "36.40")):
+        db.add(
+            StockClosePrice(
+                ticker="0056",
+                trade_date=date(2027, 1, day),
+                close_price=Decimal(price),
+                name="0056",
+                fetched_at=datetime(2027, 1, 16, 4, 0, tzinfo=UTC),
+            )
+        )
+    await db.flush()
+    await DcaService(db).generate_due_buys(as_of=date(2027, 1, 5))
+
+    response = await client.get("/api/v1/transactions", params={"transaction_type": "trade"})
+
+    assert response.status_code == 200
+    items = response.json()["data"]["items"]
+    estimated = next(item for item in items if item["trade"]["is_estimated"] is True)
+    manual = next(item for item in items if item["trade"]["is_estimated"] is False)
+    assert estimated["description"].endswith("定期定額（估算）")
+    assert manual["description"].startswith("買入 0056")
+    assert not manual["description"].endswith("定期定額（估算）")
+
+    detail = await client.get(f"/api/v1/transactions/{estimated['transaction_uid']}")
+    assert detail.json()["data"]["trade"]["is_estimated"] is True
 
 
 async def test_s130_11_patch_and_delete_trade_row_return_409_and_data_unchanged(

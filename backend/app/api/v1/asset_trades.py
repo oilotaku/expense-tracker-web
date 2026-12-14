@@ -63,6 +63,7 @@ def _to_response(
         realized_gain=trade.realized_gain,
         has_removed_holding=trade.has_removed_holding,
         deletable=deletable,
+        is_estimated=trade.recurring_rule_uid is not None,
     )
 
 

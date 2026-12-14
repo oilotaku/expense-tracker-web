@@ -58,7 +58,7 @@ class StockCloseService:
         self._now = now
 
     async def snapshot(self, client: TwseMisClient) -> int:
-        """抓所有持有股號的報價存成收盤價；回傳寫入（含覆寫）筆數。"""
+        """抓所有持有或啟用定期定額的股號，存成收盤價；回傳寫入（含覆寫）筆數。"""
         tickers = await self._repo.list_held_tickers()
         if not tickers:
             return 0

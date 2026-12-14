@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.response import success
 from app.schemas.response import ApiResponse
+from app.services.dca_service import DcaService
 from app.services.recurring_service import RecurringService
 from app.services.stock_close_service import StockCloseService
 
@@ -39,9 +40,12 @@ def verify_internal_secret(x_internal_secret: Annotated[str | None, Header()] = 
     dependencies=[Depends(verify_internal_secret)],
 )
 async def run_recurring(db: DbSession) -> ApiResponse[dict[str, int]]:
-    # get_db() 在 endpoint 正常回傳後自動 commit（見 app/api/deps.py），這裡不重複 commit
     generated = await RecurringService(db).generate_due_transactions()
-    return success(data={"generated": len(generated)})
+    # 先把固定收支存下來：定期定額若出錯，不連累已經產生的固定收支；
+    # 其餘由 get_db() 在回傳後 commit
+    await db.commit()
+    dca_generated = await DcaService(db).generate_due_buys()
+    return success(data={"generated": len(generated), "dca_generated": len(dca_generated)})
 
 
 @router.post(
@@ -56,4 +60,7 @@ async def run_stock_close(db: DbSession) -> ApiResponse[dict[str, int]]:
         saved = await StockCloseService(db).snapshot(client)
     finally:
         await client.aclose()
-    return success(data={"saved": saved})
+    # 先把收盤價存下來：定期定額若出錯讓交易 rollback，當天會被誤判成休市
+    await db.commit()
+    dca_generated = await DcaService(db).generate_due_buys()
+    return success(data={"saved": saved, "dca_generated": len(dca_generated)})
