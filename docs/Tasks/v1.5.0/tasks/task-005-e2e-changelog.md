@@ -1,7 +1,7 @@
 ---
 id: task-005
 title: 定期定額 e2e（route mock，不碰 DB）、CHANGELOG 與版號
-status: pending
+status: done
 parallel: false
 depends_on: [task-004]
 affected_files:
@@ -31,7 +31,7 @@ rules: [CORE-079, CORE-080, CORE-144]
 
 ## Acceptance
 
-- [ ] `npx playwright test e2e/dca-rules.spec.ts --list` 列出 S150-01、S150-03、S150-26 三個測試
-- [ ] `grep -n '"version": "1.5.0"' frontend/package.json && grep -n '^version = "1.5.0"' backend/pyproject.toml`
-- [ ] `grep -n "v1.5.0" CHANGELOG.md`
-- [ ] 前端 `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠；後端 `uv sync --frozen` 成功；`git diff --exit-code` 無差異（→ CORE-144）
+- [x] `npx playwright test e2e/dca-rules.spec.ts --list` 列出 S150-01、S150-03、S150-26 三個測試
+- [x] `grep -n '"version": "1.5.0"' frontend/package.json && grep -n '^version = "1.5.0"' backend/pyproject.toml`
+- [x] `grep -n "v1.5.0" CHANGELOG.md`
+- [x] 前端 `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠；後端 `uv sync --frozen` 成功；`git diff --exit-code` 無差異（→ CORE-144）

@@ -1,6 +1,6 @@
 # Tasks v1.5.0
 
-> 狀態：進行中（task 4/5；使用者 2026-12-14「ok 照這樣做」同意拆完即開工）
+> 狀態：進行中（task 5/5；使用者 2026-12-14「ok 照這樣做」同意拆完即開工）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -8,13 +8,13 @@
 | 002 | 定期定額產生服務、收盤價清單、兩個觸發點（後端） | done | — | 001 | `backend/app/services/dca_service.py`、`backend/app/services/asset_trade_service.py`、`backend/app/api/v1/internal.py` … | Codex（主 session 驗收） |
 | 003 | 定期定額規則 API 與估算標示欄位（後端） | done | — | 002 | `backend/app/api/v1/dca_rules.py`、`backend/app/schemas/dca_rule.py`、`backend/app/schemas/asset_trade.py` … | Codex（主 session 驗收） |
 | 004 | 固定收支頁的定期定額清單與表單、估算標示（前端） | done | — | 003 | `frontend/src/app/recurring/page.tsx`、`frontend/src/components/recurring/DcaRuleFormDialog.tsx`、`frontend/src/lib/api/dcaRulesApi.ts` … | Codex（主 session 驗收） |
-| 005 | 定期定額 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | pending | — | 004 | `frontend/e2e/dca-rules.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml` … | |
+| 005 | 定期定額 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | done | — | 004 | `frontend/e2e/dca-rules.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml` … | 主 session |
 
 - [x] task-001
 - [x] task-002
 - [x] task-003
 - [x] task-004
-- [ ] task-005
+- [x] task-005
 
 五個 task 依序執行（001 → 005），不並行：後端三個 task 都會動 `recurring_rule_repository.py`，且前端依賴後端的欄位定案。
 
