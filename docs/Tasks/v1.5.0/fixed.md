@@ -100,3 +100,17 @@
 - **修正**: filelock 升到 4.3.3；本機照 CI 的步驟跑 pip 與 npm 的稽核 gate 都通過。
 - **rule**: NONE
 - **後續**: 無。
+
+## §10 — 定期定額清單的日期顯示自組字串、表單錯誤沒有移動焦點
+
+- **time**: 2026-12-14T17:05:00+08:00
+- **commit**: `91796ef`
+- **files**: `frontend/src/components/recurring/DcaRuleList.tsx`、`frontend/src/components/recurring/DcaRuleFormDialog.tsx`、`frontend/e2e/dca-rules.spec.ts`
+- **問題**: 「下一個扣款日」用元件內的 `displayDate` 把 `YYYY-MM-DD` 拆開重組，沒有經過 `utils/datetime.ts`；表單送出被擋下時只顯示錯誤，焦點留在送出鈕；標的與扣款日欄位沒有關閉自動填入與拼字檢查。來源：收尾時依介面準則的檢查。
+- **根因**: 與 v1.4.0 §1 同類：純日期字串看起來不需要時區處理，就在元件內自組；task-004 的驗收沒有列「錯誤時焦點位置」。
+- **修正**: 日期改用 `formatDate`（顯示 `2027/01/15`）；送出被擋時把焦點移到第一個有問題的欄位；欄位補 `name`、`autoComplete="off"`、`spellCheck={false}`。
+- **rule**: FE-040
+- **後續**: 無。
+
+> 同類追蹤：見 v1.4.0/fixed.md §1
+
