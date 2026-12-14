@@ -35,7 +35,7 @@ describe('DcaRuleList', () => {
   it('S150-01 顯示定期定額摘要與下一個扣款日', () => {
     render(<DcaRuleList onCreate={vi.fn()} onEdit={vi.fn()} />)
     expect(screen.getByText('定期定額 0056｜每月 5、15、25 日｜每次 NT$3,000')).toBeInTheDocument()
-    expect(screen.getByText('下一個扣款日 2027/1/15')).toBeInTheDocument()
+    expect(screen.getByText('下一個扣款日 2027/01/15')).toBeInTheDocument()
   })
 
   it('S150-01 暫停與恢復使用帶代號的可及名稱並呼叫 API', async () => {

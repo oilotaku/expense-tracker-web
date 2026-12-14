@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query/react'
 import type { SerializedError } from '@reduxjs/toolkit'
 import { Dialog } from '@/components/common/Dialog'
@@ -64,12 +64,19 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
   const errorMessage = formError ?? getErrorMessage(error)
   const daysHelpId = `${id}-days-help`
   const daysErrorId = `${id}-days-error`
+  // 送出被擋下時把焦點移到第一個有問題的欄位（錯誤訊息另以 role="alert" 念出）
+  const assetRef = useRef<HTMLInputElement>(null)
+  const accountRef = useRef<HTMLSelectElement>(null)
+  const amountRef = useRef<HTMLInputElement>(null)
+  const daysRef = useRef<HTMLInputElement>(null)
+  const feeRef = useRef<HTMLInputElement>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     const parsed = parseDcaDays(daysText)
     if (parsed.error || parsed.days === null) {
       setDaysError(parsed.error ?? '請輸入有效的扣款日')
+      daysRef.current?.focus()
       return
     }
     setDaysError(null)
@@ -77,10 +84,14 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
     const feeValue = Number(fee)
     if (assetName.trim() === '' || accountUid === '' || !Number.isFinite(amountValue) || amountValue <= 0) {
       setFormError('請填寫標的、扣款帳戶與每次預算（預算要大於 0）')
+      if (assetName.trim() === '') assetRef.current?.focus()
+      else if (accountUid === '') accountRef.current?.focus()
+      else amountRef.current?.focus()
       return
     }
     if (fee.trim() === '' || !Number.isFinite(feeValue) || feeValue < 0) {
       setFormError('手續費要填 0 以上的數字')
+      feeRef.current?.focus()
       return
     }
     setFormError(null)
@@ -108,11 +119,11 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <label htmlFor={`${id}-asset`} className="flex flex-col gap-1 text-sm text-text-secondary">
         標的（台股代號）
-        <input id={`${id}-asset`} required value={assetName} onChange={(event) => setAssetName(event.target.value)} className={FIELD_CLASS} />
+        <input ref={assetRef} id={`${id}-asset`} name="asset_name" type="text" autoComplete="off" spellCheck={false} required value={assetName} onChange={(event) => setAssetName(event.target.value)} className={FIELD_CLASS} />
       </label>
       <label htmlFor={`${id}-account`} className="flex flex-col gap-1 text-sm text-text-secondary">
         扣款帳戶
-        <select id={`${id}-account`} required value={accountUid} onChange={(event) => setAccountUid(event.target.value)} className={FIELD_CLASS}>
+        <select ref={accountRef} id={`${id}-account`} name="account_uid" required value={accountUid} onChange={(event) => setAccountUid(event.target.value)} className={FIELD_CLASS}>
           <option value="">請選擇帳戶</option>
           {(accounts ?? []).filter((account) => account.currency === 'TWD').map((account) => (
             <option key={account.account_uid} value={account.account_uid}>{account.name}</option>
@@ -121,13 +132,17 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
       </label>
       <label htmlFor={`${id}-amount`} className="flex flex-col gap-1 text-sm text-text-secondary">
         每次預算
-        <input id={`${id}-amount`} type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={(event) => setAmount(event.target.value)} className={FIELD_CLASS} />
+        <input ref={amountRef} id={`${id}-amount`} name="amount" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={(event) => setAmount(event.target.value)} className={FIELD_CLASS} />
       </label>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-days`} className="text-sm text-text-secondary">扣款日</label>
         <input
+          ref={daysRef}
           id={`${id}-days`}
+          name="days_of_month"
           type="text"
+          autoComplete="off"
+          spellCheck={false}
           required
           value={daysText}
           onChange={(event) => setDaysText(event.target.value)}
@@ -140,7 +155,7 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
       </div>
       <label htmlFor={`${id}-fee`} className="flex flex-col gap-1 text-sm text-text-secondary">
         手續費
-        <input id={`${id}-fee`} type="text" inputMode="decimal" autoComplete="off" required value={fee} onChange={(event) => setFee(event.target.value)} className={FIELD_CLASS} />
+        <input ref={feeRef} id={`${id}-fee`} name="fee" type="text" inputMode="decimal" autoComplete="off" required value={fee} onChange={(event) => setFee(event.target.value)} className={FIELD_CLASS} />
       </label>
       <DateField label="起算日" value={anchorDate} onChange={setAnchorDate} />
       <p className="rounded-md bg-surface-sunken p-3 text-sm text-text-secondary">股數與金額是用收盤價估算的，和券商實際成交會差一點。</p>

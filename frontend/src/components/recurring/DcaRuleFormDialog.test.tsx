@@ -60,6 +60,7 @@ describe('DcaRuleFormDialog', () => {
     expect(describedBy).toContain(alertId)
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('alert')).toHaveTextContent('扣款日必須介於 1 到 28')
+    expect(input).toHaveFocus()
   })
 
   it('必填欄位沒填時不送出並顯示錯誤', async () => {
@@ -68,6 +69,7 @@ describe('DcaRuleFormDialog', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '新增定期定額' })) })
     expect(createDcaRule).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('請填寫標的、扣款帳戶與每次預算')
+    expect(screen.getByLabelText('標的（台股代號）')).toHaveFocus()
   })
 
   it('S150-02 後端回 422 時訊息顯示在表單', () => {

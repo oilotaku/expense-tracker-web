@@ -6,6 +6,7 @@ import { CurvedCard } from '@/components/common/CurvedCard'
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/StateBlocks'
 import { useDeleteDcaRuleMutation, useListDcaRulesQuery, useUpdateDcaRuleMutation, type DcaRuleResponse } from '@/lib/api/dcaRulesApi'
 import { useToast } from '@/hooks/useToast'
+import { formatDate } from '@/utils/datetime'
 import { formatAmount } from '@/utils/format'
 import { formatDcaDays } from '@/utils/dcaDays'
 
@@ -23,11 +24,6 @@ function errorDetail(error: unknown, fallback: string): string {
     }
   }
   return fallback
-}
-
-function displayDate(value: string): string {
-  const [year = '', month = '', day = ''] = value.split('-')
-  return `${year}/${Number(month)}/${Number(day)}`
 }
 
 export function DcaRuleList({ onCreate, onEdit }: DcaRuleListProps): ReactNode {
@@ -86,7 +82,7 @@ export function DcaRuleList({ onCreate, onEdit }: DcaRuleListProps): ReactNode {
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-text-secondary">
-                      {rule.is_active && rule.next_due_date ? `下一個扣款日 ${displayDate(rule.next_due_date)}` : !rule.is_active ? '已暫停' : ''}
+                      {rule.is_active && rule.next_due_date ? `下一個扣款日 ${formatDate(rule.next_due_date)}` : !rule.is_active ? '已暫停' : ''}
                     </p>
                     <div className="flex items-center gap-2">
                       <button type="button" disabled={isUpdating} onClick={() => { void toggleRule(rule) }} aria-label={`${rule.is_active ? '暫停' : '恢復'}定期定額 ${rule.asset_name}`} className="min-h-11 rounded-md px-3 text-text-secondary hover:text-text-primary disabled:opacity-50">

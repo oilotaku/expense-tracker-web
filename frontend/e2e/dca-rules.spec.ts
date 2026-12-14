@@ -112,7 +112,7 @@ test.describe('定期定額', () => {
     await dialog(page).getByRole('button', { name: '新增定期定額' }).click()
 
     await expect(page.getByText(/定期定額 0056｜每月 5、15、25 日｜每次/)).toBeVisible()
-    await expect(page.getByText('下一個扣款日 2027/1/5')).toBeVisible()
+    await expect(page.getByText('下一個扣款日 2027/01/05')).toBeVisible()
     expect(world.posts).toHaveLength(1)
     expect(world.posts[0]).toMatchObject({ account_uid: MAIN, asset_name: '0056', days_of_month: [5, 15, 25] })
   })
