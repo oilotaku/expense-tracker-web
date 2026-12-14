@@ -98,6 +98,7 @@ def _to_trade_summary(trade_row: tuple[AssetTrade, FinancialAsset]) -> TradeSumm
         asset_type=asset.asset_type,
         input_quantity=trade.input_quantity,
         input_unit=trade.input_unit,
+        is_estimated=trade.recurring_rule_uid is not None,
     )
 
 

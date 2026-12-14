@@ -52,6 +52,97 @@ class RecurringRuleRepository:
         await self.db.flush()
         return rule
 
+    async def create_dca(
+        self,
+        *,
+        user_uid: UUID,
+        account_uid: UUID,
+        asset_name: str,
+        amount: Decimal,
+        days_of_month: list[int],
+        fee: Decimal,
+        anchor_date: date,
+        created_by: UUID,
+    ) -> RecurringRule:
+        rule = RecurringRule(
+            user_uid=user_uid,
+            account_uid=account_uid,
+            category_uid=None,
+            description=f"定期定額 {asset_name}",
+            amount=amount,
+            transaction_type=TransactionType.TRADE,
+            payment_method="",
+            interval_unit=RecurringIntervalUnit.MONTH,
+            interval_count=1,
+            anchor_date=anchor_date,
+            asset_name=asset_name,
+            days_of_month=days_of_month,
+            fee=fee,
+            created_by=created_by,
+            updated_by=created_by,
+        )
+        self.db.add(rule)
+        await self.db.flush()
+        return rule
+
+    async def list_dca_by_user_uid(self, user_uid: UUID) -> Sequence[RecurringRule]:
+        stmt = (
+            select(RecurringRule)
+            .where(
+                RecurringRule.user_uid == user_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .order_by(RecurringRule.created_at)
+        )
+        return (await self.db.execute(stmt)).scalars().all()
+
+    async def find_dca_by_recurring_rule_uid(
+        self, recurring_rule_uid: UUID, user_uid: UUID
+    ) -> RecurringRule | None:
+        stmt = select(RecurringRule).where(
+            RecurringRule.recurring_rule_uid == recurring_rule_uid,
+            RecurringRule.user_uid == user_uid,
+            RecurringRule.is_deleted.is_(False),
+            RecurringRule.transaction_type == TransactionType.TRADE,
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def update_dca_fields(
+        self,
+        rule: RecurringRule,
+        *,
+        account_uid: UUID | None,
+        asset_name: str | None,
+        amount: Decimal | None,
+        days_of_month: list[int] | None,
+        fee: Decimal | None,
+        anchor_date: date | None,
+        is_active: bool | None,
+        updated_by: UUID,
+        today: date | None = None,
+    ) -> RecurringRule:
+        if account_uid is not None:
+            rule.account_uid = account_uid
+        if asset_name is not None:
+            rule.asset_name = asset_name
+            rule.description = f"定期定額 {asset_name}"
+        if amount is not None:
+            rule.amount = amount
+        if days_of_month is not None:
+            rule.days_of_month = days_of_month
+        if fee is not None:
+            rule.fee = fee
+        if anchor_date is not None:
+            rule.anchor_date = anchor_date
+        if is_active is not None:
+            if is_active and not rule.is_active:
+                _skip_paused_due_dates(rule, today or to_api_tz(now_utc()).date())
+            rule.is_active = is_active
+        rule.updated_by = updated_by
+        await self.db.flush()
+        return rule
+
     async def list_by_user_uid(self, user_uid: UUID) -> Sequence[RecurringRule]:
         stmt = (
             select(RecurringRule)

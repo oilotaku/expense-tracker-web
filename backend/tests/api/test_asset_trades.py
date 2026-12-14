@@ -5,7 +5,7 @@
 """
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -15,8 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.asset_trades import get_asset_trade_service
 from app.main import app
+from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
+from app.models.stock_close_price import StockClosePrice
+from app.models.transaction import TransactionType
 from app.repositories.financial_asset_repository import FinancialAssetRepository
 from app.services.asset_trade_service import AssetTradeService
+from app.services.dca_service import DcaService
 
 _PASSWORD = "correct horse battery"
 # API_TZ（Asia/Taipei）2026-12-02 12:00
@@ -142,6 +146,65 @@ async def test_buy_returns_201_and_merged_holding_is_listed(client: AsyncClient)
     assert len(items) == 1
     assert items[0]["financial_asset_uid"] == body["data"]["asset"]["financial_asset_uid"]
     assert items[0]["input_quantity"] == "110.0000"
+
+
+async def test_s150_26_trade_list_marks_estimated_and_manual_buys(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "trade-s150-26@example.com")
+    account_uid = await _make_account(client)
+    manual = await client.post("/api/v1/asset-trades/buy", json=_buy_body(account_uid))
+    assert manual.status_code == 201
+    me = await client.get("/api/v1/auth/me")
+    user_uid = UUID(me.json()["data"]["user_uid"])
+    rule = RecurringRule(
+        user_uid=user_uid,
+        account_uid=UUID(account_uid),
+        category_uid=None,
+        description="定期定額 0056",
+        amount=Decimal("3000.00"),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2027, 1, 1),
+        asset_name="0056",
+        days_of_month=[5],
+        fee=Decimal("1.00"),
+        created_by=user_uid,
+        updated_by=user_uid,
+    )
+    db.add(rule)
+    db.add_all(
+        [
+            StockClosePrice(
+                ticker="0056",
+                trade_date=date(2027, 1, 4),
+                close_price=Decimal("36.00"),
+                name="0056",
+                fetched_at=datetime(2027, 1, 16, 4, 0, tzinfo=UTC),
+            ),
+            StockClosePrice(
+                ticker="0056",
+                trade_date=date(2027, 1, 5),
+                close_price=Decimal("36.40"),
+                name="0056",
+                fetched_at=datetime(2027, 1, 16, 4, 0, tzinfo=UTC),
+            ),
+        ]
+    )
+    await db.flush()
+    await DcaService(db).generate_due_buys(as_of=date(2027, 1, 5))
+
+    response = await client.get("/api/v1/asset-trades")
+
+    assert response.status_code == 200
+    items = response.json()["data"]["items"]
+    estimated = next(item for item in items if item["is_estimated"] is True)
+    manual_item = next(item for item in items if item["is_estimated"] is False)
+    assert len(items) == 2
+    assert estimated["is_estimated"] is True
+    assert manual_item["is_estimated"] is False
 
 
 async def test_buy_without_trade_date_defaults_to_today(client: AsyncClient) -> None:

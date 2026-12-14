@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 定期定額規則 API 與估算標示欄位（後端）
-status: pending
+status: done
 parallel: false
 depends_on: [task-002]
 affected_files:
@@ -59,5 +59,5 @@ S150-21（刪除規則後已產生的買入、持股、帳戶餘額不變，之�
 
 ## Acceptance（在 backend 容器內）
 
-- [ ] `uv run pytest tests/api/test_dca_rules.py tests/api/test_asset_trades.py tests/api/test_transactions.py tests/api/test_recurring_rules.py` 全綠
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `uv run pytest tests/api/test_dca_rules.py tests/api/test_asset_trades.py tests/api/test_transactions.py tests/api/test_recurring_rules.py` 全綠
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠

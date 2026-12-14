@@ -112,6 +112,7 @@ class TradeSummary(ApiSchema):
     asset_type: str
     input_quantity: Decimal
     input_unit: str
+    is_estimated: bool = Field(description="是否為定期定額自動產生的估算買入")
 
     @field_serializer("input_quantity", when_used="json")
     def _quantity_to_str(self, v: Decimal) -> str:

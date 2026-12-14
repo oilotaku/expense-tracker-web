@@ -56,6 +56,7 @@ class AssetTradeResponse(ApiSchema):
     realized_gain: Decimal | None = Field(description="已實現損益；買入或持股無本金時為 null")
     has_removed_holding: bool = Field(description="這筆賣出是否把持股全部賣光（持股已移除）")
     deletable: bool = Field(description="是否為該持股最近一筆成交（可刪除）")
+    is_estimated: bool = Field(description="是否為定期定額自動產生的估算買入")
 
     # 剛建立（尚未從 DB 重讀）的成交保留輸入時的位數，序列化時統一補到欄位精度，與清單一致
     @field_serializer("input_quantity", when_used="json")
