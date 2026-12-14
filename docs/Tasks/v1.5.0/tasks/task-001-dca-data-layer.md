@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 定期定額資料層：migration、估算純函式、既有清單排除、ADR-0010（後端）
-status: pending
+status: done
 parallel: false
 depends_on: []
 affected_files:
@@ -13,6 +13,7 @@ affected_files:
   - backend/app/repositories/recurring_rule_repository.py
   - backend/tests/api/test_recurring_rules.py
   - backend/tests/services/test_recurring_service.py
+  - backend/app/services/recurring_service.py
   - docs/Arch/adr/0010-dca-recurring-rules.md
 estimated_hours: 5
 rules: [DB-033, DB-038, BE-080, BE-081, CORE-041, CORE-043]
@@ -69,7 +70,7 @@ rules: [DB-033, DB-038, BE-080, BE-081, CORE-041, CORE-043]
 
 ## Acceptance（在 backend 容器內，→ `AGENTS.md § Build / Test / Lint`）
 
-- [ ] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` 成功
-- [ ] `uv run pytest tests/utils/test_dca.py tests/api/test_recurring_rules.py tests/services/test_recurring_service.py` 全綠
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
-- [ ] `[ -f docs/Arch/adr/0010-dca-recurring-rules.md ]`
+- [x] `uv run alembic upgrade head && uv run alembic downgrade -1 && uv run alembic upgrade head` 成功
+- [x] `uv run pytest tests/utils/test_dca.py tests/api/test_recurring_rules.py tests/services/test_recurring_service.py` 全綠
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `[ -f docs/Arch/adr/0010-dca-recurring-rules.md ]`

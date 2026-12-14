@@ -55,7 +55,11 @@ class RecurringRuleRepository:
     async def list_by_user_uid(self, user_uid: UUID) -> Sequence[RecurringRule]:
         stmt = (
             select(RecurringRule)
-            .where(RecurringRule.user_uid == user_uid, RecurringRule.is_deleted.is_(False))
+            .where(
+                RecurringRule.user_uid == user_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.transaction_type != TransactionType.TRADE,
+            )
             .order_by(RecurringRule.created_at)
         )
         return (await self.db.execute(stmt)).scalars().all()
@@ -67,6 +71,7 @@ class RecurringRuleRepository:
             RecurringRule.recurring_rule_uid == recurring_rule_uid,
             RecurringRule.user_uid == user_uid,
             RecurringRule.is_deleted.is_(False),
+            RecurringRule.transaction_type != TransactionType.TRADE,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
@@ -173,6 +178,7 @@ class RecurringRuleRepository:
                 Account.is_deleted.is_(False),
                 RecurringRule.is_deleted.is_(False),
                 RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type != TransactionType.TRADE,
                 or_(
                     RecurringRule.last_generated_date.is_(None),
                     RecurringRule.last_generated_date < today,

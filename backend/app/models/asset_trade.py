@@ -49,6 +49,9 @@ class AssetTrade(BaseModel):
     transaction_uid: Mapped[UUID] = mapped_column(
         ForeignKey("transactions.transaction_uid"), nullable=False, unique=True
     )
+    recurring_rule_uid: Mapped[UUID | None] = mapped_column(
+        ForeignKey("recurring_rules.recurring_rule_uid"), nullable=True, index=True
+    )
     side: Mapped[AssetTradeSide] = mapped_column(
         Enum(
             AssetTradeSide,

@@ -93,6 +93,9 @@ class RecurringService:
 
     async def _generate_for_rule(self, rule: RecurringRule, due_date: date) -> Transaction | None:
         # 交易日期＝規則到期日在 API_TZ 的當地午夜，轉存 UTC（內部層一律 UTC，→ CORE-043/044）
+        if rule.category_uid is None:
+            # 沒有分類的只有定期定額規則（由 DcaService 產生買入），查詢端已排除；這裡只是防禦
+            return None
         transaction_date = to_utc(datetime.combine(due_date, time.min, tzinfo=API_TZ))
 
         atomic = self.db.begin_nested() if self.db.in_transaction() else self.db.begin()
