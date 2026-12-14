@@ -355,7 +355,12 @@ function TransactionTableRow({
         </div>
       </td>
       <td className="p-2 text-text-primary">
-        {trade ? tradeSummaryText(trade) : transaction.description}
+        {trade ? (
+          <span className="flex flex-col items-start gap-1">
+            <span>{tradeSummaryText(trade)}</span>
+            {trade.is_estimated === true && <span className="text-sm text-text-secondary">定期定額（估算）</span>}
+          </span>
+        ) : transaction.description}
       </td>
       <td className={`p-2 font-semibold tabular-nums ${amountColor}`}>
         {trade ? tradeAmountSign(trade) : ''}
@@ -422,6 +427,7 @@ function TradeCard({ transaction, trade, categoryIcon, accountName, currency }: 
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-sm text-text-secondary">{formatDate(transaction.transaction_date)}・買賣</span>
             <span className="line-clamp-2 break-words text-sm text-text-secondary">{summary}</span>
+            {trade?.is_estimated === true && <span className="text-sm text-text-secondary">定期定額（估算）</span>}
             <span className="truncate text-sm text-text-secondary">{accountName}</span>
           </span>
         </div>

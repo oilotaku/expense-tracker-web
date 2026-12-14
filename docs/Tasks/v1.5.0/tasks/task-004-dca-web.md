@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 固定收支頁的定期定額清單與表單、估算標示（前端）
-status: pending
+status: done
 parallel: false
 depends_on: [task-003]
 affected_files:
@@ -62,6 +62,6 @@ rules: [FE-047, FE-052, PROJ-001, CORE-144]
 
 ## Acceptance（在 node 容器內，→ `AGENTS.md § Build / Test / Lint`）
 
-- [ ] `npm run test -- --run src/utils/dcaDays.test.ts src/components/recurring src/app/recurring src/components/TransactionList.test.tsx src/components/assets/TradeHistoryList.test.tsx` 全綠
-- [ ] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
-- [ ] `git diff --exit-code -- frontend/package.json frontend/package-lock.json`（沒有新增套件）
+- [x] `npm run test -- --run src/utils/dcaDays.test.ts src/components/recurring src/app/recurring src/components/TransactionList.test.tsx src/components/assets/TradeHistoryList.test.tsx` 全綠
+- [x] `npm run lint && npm run typecheck && npm run test -- --run && npm run build` 全綠
+- [x] `git diff --exit-code -- frontend/package.json frontend/package-lock.json`（沒有新增套件）

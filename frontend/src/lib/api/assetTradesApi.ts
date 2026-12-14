@@ -18,6 +18,8 @@ export interface AssetTradeResponse {
   input_quantity: string
   input_unit: string
   amount: string
+  // 舊後端或既有交易可能沒有此欄位，缺少時依一般交易顯示。
+  is_estimated?: boolean
   // 賣出才有；本金為 null 的舊持股為 null
   cost: string | null
   realized_gain: string | null

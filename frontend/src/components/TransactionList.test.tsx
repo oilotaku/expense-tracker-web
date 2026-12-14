@@ -136,6 +136,26 @@ describe('TransactionList', () => {
     expect(table.getByText('支出')).toBeInTheDocument()
   })
 
+  it('S150-26 買賣列 is_estimated 為 true 時顯示定期定額估算標籤', () => {
+    useListTransactionsQuery.mockReturnValue({
+      data: { items: [{ ...SAMPLE_TRANSACTION, transaction_type: 'trade', description: '定期定額（估算）', trade: { asset_trade_uid: 'at1', side: 'buy', asset_name: '0056', asset_type: 'stock', input_quantity: '80.0000', input_unit: '股', is_estimated: true } }], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    render(<TransactionList />)
+    expect(screen.getAllByText('定期定額（估算）').length).toBeGreaterThan(0)
+  })
+
+  it.each([false, undefined])('S150-26 買賣列 is_estimated 為 %s 時不顯示估算標籤', (isEstimated) => {
+    useListTransactionsQuery.mockReturnValue({
+      data: { items: [{ ...SAMPLE_TRANSACTION, transaction_type: 'trade', description: '一般買入', trade: { asset_trade_uid: 'at1', side: 'buy', asset_name: '0056', asset_type: 'stock', input_quantity: '80.0000', input_unit: '股', ...(isEstimated === undefined ? {} : { is_estimated: isEstimated }) } }], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    render(<TransactionList />)
+    expect(screen.queryByText('定期定額（估算）')).not.toBeInTheDocument()
+  })
+
   it('交易列（桌機表格與行動卡片）顯示分類圖示與分類色', () => {
     useListTransactionsQuery.mockReturnValue({
       data: { items: [SAMPLE_TRANSACTION], total: 1 },

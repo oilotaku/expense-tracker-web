@@ -23,6 +23,7 @@ export interface TransactionTradeSummary {
   asset_type: 'stock' | 'us_stock' | 'metal' | 'fund'
   input_quantity: string
   input_unit: string
+  is_estimated?: boolean
 }
 
 /** 轉帳（雙分錄）方向：`out` 為轉出的那一列、`in` 為轉入的那一列（→ TransferDirection）。 */

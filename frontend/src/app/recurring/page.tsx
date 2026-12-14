@@ -26,6 +26,9 @@ import {
 } from '@/lib/api/transactionsApi'
 import { useListLiabilitiesQuery } from '@/lib/api/assetsApi'
 import { formatMoney } from '@/utils/format'
+import { DcaRuleFormDialog } from '@/components/recurring/DcaRuleFormDialog'
+import { DcaRuleList } from '@/components/recurring/DcaRuleList'
+import type { DcaRuleResponse } from '@/lib/api/dcaRulesApi'
 
 const MIN_INTERVAL_COUNT = 1
 const MAX_INTERVAL_COUNT = 99
@@ -701,13 +704,31 @@ function RecurringRuleList(): ReactNode {
 }
 
 export default function RecurringRulesPage(): ReactNode {
+  const [isDcaFormOpen, setIsDcaFormOpen] = useState(false)
+  const [editingDcaRule, setEditingDcaRule] = useState<DcaRuleResponse | null>(null)
+
   return (
     <AuthGuard>
       <AppShell>
         <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-10 bg-bg p-6">
           <h1 className="text-2xl font-bold text-text-primary md:text-3xl">週期性交易</h1>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => { setEditingDcaRule(null); setIsDcaFormOpen(true) }}
+              className="min-h-11 rounded-md bg-primary-600 px-4 font-medium text-text-inverse hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              新增定期定額
+            </button>
+          </div>
           <RecurringRuleForm />
           <RecurringRuleList />
+          <DcaRuleList onEdit={(rule) => { setEditingDcaRule(rule); setIsDcaFormOpen(true) }} />
+          <DcaRuleFormDialog
+            open={isDcaFormOpen}
+            rule={editingDcaRule}
+            onClose={() => { setIsDcaFormOpen(false); setEditingDcaRule(null) }}
+          />
         </main>
       </AppShell>
     </AuthGuard>

@@ -35,6 +35,19 @@ const useUpdateRecurringRuleMutation = vi.fn()
 const deleteRecurringRule = vi.fn()
 const useDeleteRecurringRuleMutation = vi.fn()
 const useListRecurringRulesQuery = vi.fn()
+const useListDcaRulesQuery = vi.fn()
+const createDcaRule = vi.fn()
+const useCreateDcaRuleMutation = vi.fn()
+const updateDcaRule = vi.fn()
+const useUpdateDcaRuleMutation = vi.fn()
+const deleteDcaRule = vi.fn()
+const useDeleteDcaRuleMutation = vi.fn()
+vi.mock('@/lib/api/dcaRulesApi', () => ({
+  useListDcaRulesQuery: () => useListDcaRulesQuery(),
+  useCreateDcaRuleMutation: () => useCreateDcaRuleMutation(),
+  useUpdateDcaRuleMutation: () => useUpdateDcaRuleMutation(),
+  useDeleteDcaRuleMutation: () => useDeleteDcaRuleMutation(),
+}))
 vi.mock('@/lib/api/recurringApi', () => ({
   useCreateRecurringRuleMutation: () => useCreateRecurringRuleMutation(),
   useUpdateRecurringRuleMutation: () => useUpdateRecurringRuleMutation(),
@@ -100,6 +113,13 @@ describe('RecurringRulesPage', () => {
       isLoading: false,
       error: undefined,
     })
+    useListDcaRulesQuery.mockReturnValue({ data: { items: [], total: 0 }, isLoading: false, error: undefined })
+    createDcaRule.mockReset().mockReturnValue({ unwrap: () => Promise.resolve({}) })
+    useCreateDcaRuleMutation.mockReturnValue([createDcaRule, { isLoading: false, error: undefined }])
+    updateDcaRule.mockReset().mockReturnValue({ unwrap: () => Promise.resolve({}) })
+    useUpdateDcaRuleMutation.mockReturnValue([updateDcaRule, { isLoading: false }])
+    deleteDcaRule.mockReset().mockReturnValue({ unwrap: () => Promise.resolve(undefined) })
+    useDeleteDcaRuleMutation.mockReturnValue([deleteDcaRule, { isLoading: false }])
     useListAccountOptionsQuery.mockReturnValue({
       data: [{ account_uid: 'a1', name: '銀行帳戶', balance: '1000.00', currency: 'TWD' }],
     })
@@ -125,6 +145,25 @@ describe('RecurringRulesPage', () => {
     expect(card).not.toBeNull()
     expect(card).toHaveTextContent('銀行帳戶')
     expect(card).toHaveTextContent('居住')
+    expect(screen.getByText('每月第 5 天')).toBeInTheDocument()
+  })
+
+  it('S150-01 固定收支頁新增按鈕可開啟定期定額表單', () => {
+    render(<RecurringRulesPage />)
+    fireEvent.click(screen.getByRole('button', { name: '新增定期定額' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('股數與金額是用收盤價估算的，和券商實際成交會差一點。')).toBeInTheDocument()
+  })
+
+  it('S150-01 有定期定額規則時仍保留既有固定收支規則清單', () => {
+    useListDcaRulesQuery.mockReturnValue({
+      data: { items: [{ recurring_rule_uid: 'd1', account_uid: 'a1', asset_name: '0056', amount: '3000.00', fee: '1.00', days_of_month: [5, 15, 25], anchor_date: '2027-01-01', is_active: true, last_generated_date: null, next_due_date: '2027-01-15' }], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    render(<RecurringRulesPage />)
+    expect(screen.getByText('定期定額 0056｜每月 5、15、25 日｜每次 NT$3,000')).toBeInTheDocument()
+    expect(screen.getByText('房租')).toBeInTheDocument()
     expect(screen.getByText('每月第 5 天')).toBeInTheDocument()
   })
 
