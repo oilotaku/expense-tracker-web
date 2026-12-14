@@ -33,7 +33,16 @@ router = APIRouter(prefix="/dca-rules")
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+
+def get_today() -> date:
+    """API_TZ 的今天；獨立成 dependency，測試才能固定日期。"""
+    return to_api_tz(now_utc()).date()
+
+
+Today = Annotated[date, Depends(get_today)]
+
 _NOT_FOUND_DETAIL = "定期定額規則不存在"
+_ACCOUNT_UNUSABLE_DETAIL = "扣款帳戶已刪除或不是新台幣帳戶，請先改選扣款帳戶"
 _ACCOUNT_NOT_FOUND_DETAIL = "帳戶不存在"
 _TWD_REQUIRED_DETAIL = "定期定額只能使用新台幣帳戶"
 _STOCK_NAME_DETAIL = "定期定額標的必須是台股代號"
@@ -57,18 +66,14 @@ def _validate_asset_name(asset_name: str) -> str:
     return normalized
 
 
-def _to_response(rule: RecurringRule, *, today: date | None = None) -> DcaRuleResponse:
+def _to_response(rule: RecurringRule, *, today: date) -> DcaRuleResponse:
     days = rule.days_of_month or []
     next_eligible_date = (
         rule.last_generated_date + timedelta(days=1)
         if rule.last_generated_date is not None
         else to_api_tz(rule.created_at).date() + timedelta(days=1)
     )
-    eligible_from = max(
-        today or to_api_tz(now_utc()).date(),
-        rule.anchor_date,
-        next_eligible_date,
-    )
+    eligible_from = max(today, rule.anchor_date, next_eligible_date)
     return DcaRuleResponse(
         recurring_rule_uid=rule.recurring_rule_uid,
         account_uid=rule.account_uid,
@@ -96,7 +101,7 @@ def _to_response(rule: RecurringRule, *, today: date | None = None) -> DcaRuleRe
     },
 )
 async def create_dca_rule(
-    payload: DcaRuleCreateRequest, db: DbSession, current_user: CurrentUser
+    payload: DcaRuleCreateRequest, db: DbSession, current_user: CurrentUser, today: Today
 ) -> ApiResponse[DcaRuleResponse]:
     await _owned_twd_account(db, payload.account_uid, current_user.user_uid)
     asset_name = _validate_asset_name(payload.asset_name)
@@ -110,7 +115,7 @@ async def create_dca_rule(
         anchor_date=payload.anchor_date,
         created_by=current_user.user_uid,
     )
-    return success(data=_to_response(rule), response_code=201)
+    return success(data=_to_response(rule, today=today), response_code=201)
 
 
 @router.get(
@@ -121,10 +126,10 @@ async def create_dca_rule(
     responses={401: {"description": "未登入"}},
 )
 async def list_dca_rules(
-    db: DbSession, current_user: CurrentUser
+    db: DbSession, current_user: CurrentUser, today: Today
 ) -> ApiResponse[DcaRuleListResponse]:
     rules = await RecurringRuleRepository(db).list_dca_by_user_uid(current_user.user_uid)
-    items = [_to_response(rule) for rule in rules]
+    items = [_to_response(rule, today=today) for rule in rules]
     return success(data=DcaRuleListResponse(items=items, total=len(items)))
 
 
@@ -144,6 +149,7 @@ async def update_dca_rule(
     payload: DcaRuleUpdateRequest,
     db: DbSession,
     current_user: CurrentUser,
+    today: Today,
 ) -> ApiResponse[DcaRuleResponse]:
     repo = RecurringRuleRepository(db)
     rule = await repo.find_dca_by_recurring_rule_uid(recurring_rule_uid, current_user.user_uid)
@@ -151,6 +157,13 @@ async def update_dca_rule(
         raise NotFoundError(_NOT_FOUND_DETAIL)
     if payload.account_uid is not None:
         await _owned_twd_account(db, payload.account_uid, current_user.user_uid)
+    elif payload.is_active is True and not rule.is_active:
+        # 刪帳戶時規則會被暫停；帳戶不能用就不讓恢復，否則會變成「啟用中但永遠不產生」
+        account = await AccountRepository(db).find_by_account_uid(
+            rule.account_uid, current_user.user_uid
+        )
+        if account is None or account.currency != SupportedCurrency.TWD:
+            raise AppError(_ACCOUNT_UNUSABLE_DETAIL, response_code=422, status_code=422)
     asset_name = (
         _validate_asset_name(payload.asset_name) if payload.asset_name is not None else None
     )
@@ -164,8 +177,9 @@ async def update_dca_rule(
         anchor_date=payload.anchor_date,
         is_active=payload.is_active,
         updated_by=current_user.user_uid,
+        today=today,
     )
-    return success(data=_to_response(rule))
+    return success(data=_to_response(rule, today=today))
 
 
 @router.delete(

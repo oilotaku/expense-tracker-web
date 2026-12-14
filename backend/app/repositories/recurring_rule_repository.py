@@ -122,6 +122,12 @@ class RecurringRuleRepository:
         updated_by: UUID,
         today: date | None = None,
     ) -> RecurringRule:
+        current = today or to_api_tz(now_utc()).date()
+        reschedules = (
+            (account_uid is not None and account_uid != rule.account_uid)
+            or (asset_name is not None and asset_name != rule.asset_name)
+            or (days_of_month is not None and days_of_month != (rule.days_of_month or []))
+        )
         if account_uid is not None:
             rule.account_uid = account_uid
         if asset_name is not None:
@@ -137,8 +143,11 @@ class RecurringRuleRepository:
             rule.anchor_date = anchor_date
         if is_active is not None:
             if is_active and not rule.is_active:
-                _skip_paused_due_dates(rule, today or to_api_tz(now_utc()).date())
+                _skip_paused_due_dates(rule, current)
             rule.is_active = is_active
+        if reschedules:
+            # 換扣款日／標的／帳戶只往後生效：進度推到昨天，新排程裡已經過去的扣款日不回頭補記
+            _skip_paused_due_dates(rule, current)
         rule.updated_by = updated_by
         await self.db.flush()
         return rule

@@ -4,10 +4,13 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.dca_rules import get_today
+from app.main import app
 from app.models.account import Account
 from app.models.asset_trade import AssetTrade
 from app.models.financial_asset import FinancialAsset
@@ -18,6 +21,38 @@ from app.services.dca_service import DcaService
 _PASSWORD = "correct horse battery"
 _FIXED_NOW = datetime(2027, 1, 16, 4, 0, tzinfo=UTC)
 _NO_SUCH_UID = "00000000-0000-4000-8000-000000000000"
+_TODAY = date(2026, 12, 20)
+_RULE_CREATED_AT = datetime(2026, 12, 20, 4, 0, tzinfo=UTC)
+
+
+def _set_today(day: date) -> None:
+    app.dependency_overrides[get_today] = lambda: day
+
+
+@pytest.fixture(autouse=True)
+def _fixed_today(client: AsyncClient) -> None:
+    """API 的「今天」固定在 2026-12-20，測試不隨真實日期變動。
+
+    override 由 client fixture 結束時清掉。
+    """
+    _set_today(_TODAY)
+
+
+async def _backdate_rules(db: AsyncSession) -> None:
+    """建立時間由資料庫填「現在」；從未產生過的規則從建立日隔天起算，所以固定成 2026-12-20。"""
+    await db.execute(update(RecurringRule).values(created_at=_RULE_CREATED_AT))
+    await db.flush()
+
+
+async def _rule_row(db: AsyncSession, rule_uid: str) -> RecurringRule:
+    rule = (
+        await db.execute(
+            select(RecurringRule)
+            .where(RecurringRule.recurring_rule_uid == UUID(rule_uid))
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    return rule
 
 
 async def _register_and_login(client: AsyncClient, email: str) -> None:
@@ -142,19 +177,24 @@ async def test_s150_19_resume_skips_paused_due_date_and_generates_next(
 ) -> None:
     await _register_and_login(client, "dca-s150-19@example.com")
     account_uid = await _account(client)
-    rule_uid = await _created_rule_uid(client, account_uid)
-    rule = (
-        await db.execute(
-            select(RecurringRule).where(RecurringRule.recurring_rule_uid == UUID(rule_uid))
-        )
-    ).scalar_one()
-    rule.days_of_month = [5, 15]
-    rule.is_active = False
-    # 模擬 1/10 恢復後的進度；測試中的 API 仍使用真實今天。
-    rule.last_generated_date = date(2027, 1, 9)
-    await db.flush()
+    created = await client.post(
+        "/api/v1/dca-rules", json=_rule_body(account_uid, days_of_month=[5, 15])
+    )
+    rule_uid = str(created.json()["data"]["recurring_rule_uid"])
+    await _backdate_rules(db)
+    paused = await client.patch(f"/api/v1/dca-rules/{rule_uid}", json={"is_active": False})
+    assert paused.status_code == 200
+    assert paused.json()["data"]["next_due_date"] is None
+    # 暫停期間 1/5 那期有收盤價可用，但不產生
+    await _add_close(db, "0056", 4, "36.00")
+    await _add_close(db, "0056", 5, "36.40")
+    assert await DcaService(db).generate_due_buys(as_of=date(2027, 1, 5)) == []
+
+    _set_today(date(2027, 1, 10))
     resumed = await client.patch(f"/api/v1/dca-rules/{rule_uid}", json={"is_active": True})
     assert resumed.status_code == 200
+    assert resumed.json()["data"]["next_due_date"] == "2027-01-15"
+    assert (await _rule_row(db, rule_uid)).last_generated_date == date(2027, 1, 9)
     await _add_close(db, "0056", 14, "36.00")
     await _add_close(db, "0056", 15, "36.40")
 
@@ -164,12 +204,80 @@ async def test_s150_19_resume_skips_paused_due_date_and_generates_next(
     assert generated[0].trade_date == date(2027, 1, 15)
 
 
+async def test_s150_19_resume_is_rejected_when_account_was_deleted(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "dca-s150-19b@example.com")
+    account_uid = await _account(client)
+    rule_uid = await _created_rule_uid(client, account_uid)
+    deleted = await client.delete(f"/api/v1/accounts/{account_uid}")
+    assert deleted.status_code == 200
+    # 刪帳戶時規則自動暫停
+    assert (await _rule_row(db, rule_uid)).is_active is False
+
+    resumed = await client.patch(f"/api/v1/dca-rules/{rule_uid}", json={"is_active": True})
+
+    assert resumed.status_code == 422
+    assert "扣款帳戶" in resumed.json()["detail"]
+    assert (await _rule_row(db, rule_uid)).is_active is False
+
+    # 改選一個可用的新台幣帳戶並恢復 → 可以；進度推到昨天，不回頭補
+    new_account = await _account(client)
+    ok = await client.patch(
+        f"/api/v1/dca-rules/{rule_uid}", json={"account_uid": new_account, "is_active": True}
+    )
+    assert ok.status_code == 200
+    row = await _rule_row(db, rule_uid)
+    assert row.is_active is True
+    assert row.last_generated_date == date(2026, 12, 19)
+
+
+async def test_s150_20_changing_days_does_not_backfill_past_due_dates(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    await _register_and_login(client, "dca-s150-20b@example.com")
+    account_uid = await _account(client)
+    created = await client.post(
+        "/api/v1/dca-rules",
+        json=_rule_body(account_uid, days_of_month=[25], anchor_date="2026-12-01"),
+    )
+    assert created.status_code == 201
+    rule_uid = str(created.json()["data"]["recurring_rule_uid"])
+    await _backdate_rules(db)
+    rule = await _rule_row(db, rule_uid)
+    rule.last_generated_date = date(2026, 12, 25)
+    await db.flush()
+    for day, price in ((4, "36.00"), (5, "36.40"), (19, "36.00"), (20, "36.40")):
+        await _add_close(db, "0056", day, price)
+    _set_today(date(2027, 1, 20))
+
+    # 扣款日沒變（表單每次都會送出目前的扣款日）→ 進度不動
+    same = await client.patch(
+        f"/api/v1/dca-rules/{rule_uid}", json={"days_of_month": [25], "amount": "5000.00"}
+    )
+    assert same.status_code == 200
+    assert (await _rule_row(db, rule_uid)).last_generated_date == date(2026, 12, 25)
+
+    # 1/20 把扣款日改成 5、25：已經過去的 1/5 不補記
+    changed = await client.patch(f"/api/v1/dca-rules/{rule_uid}", json={"days_of_month": [5, 25]})
+    assert changed.status_code == 200
+    assert changed.json()["data"]["next_due_date"] == "2027-01-25"
+    assert (await _rule_row(db, rule_uid)).last_generated_date == date(2027, 1, 19)
+    assert await DcaService(db).generate_due_buys(as_of=date(2027, 1, 20)) == []
+
+    await _add_close(db, "0056", 22, "36.00")
+    await _add_close(db, "0056", 25, "36.40")
+    later = await DcaService(db).generate_due_buys(as_of=date(2027, 1, 25))
+    assert [trade.trade_date for trade in later] == [date(2027, 1, 25)]
+
+
 async def test_s150_20_budget_update_only_changes_future_estimate(
     client: AsyncClient, db: AsyncSession
 ) -> None:
     await _register_and_login(client, "dca-s150-20@example.com")
     account_uid = await _account(client)
     rule_uid = await _created_rule_uid(client, account_uid)
+    await _backdate_rules(db)
     await _add_close(db, "0056", 4, "36.00")
     await _add_close(db, "0056", 5, "36.40")
     await _add_close(db, "0056", 14, "36.00")
@@ -186,7 +294,10 @@ async def test_s150_20_budget_update_only_changes_future_estimate(
     assert updated.json()["data"]["amount"] == "5000.00"
     assert len(future) == 1
     assert future[0].trade_date == date(2027, 1, 15)
-    assert future[0].input_quantity > first_quantity
+    # floor(5000 ÷ (36.00 × 1.05)) = 132 股；132 × 36.40 = 4,804.8 → 4,805 + 手續費 1
+    assert first_quantity == Decimal("79.0000")
+    assert future[0].input_quantity == Decimal("132.0000")
+    assert future[0].amount == Decimal("4806.00")
     old_trade = (
         await db.execute(
             select(AssetTrade).where(AssetTrade.asset_trade_uid == first[0].asset_trade_uid)
@@ -201,6 +312,7 @@ async def test_s150_21_delete_rule_preserves_existing_buy_and_stops_generation(
     await _register_and_login(client, "dca-s150-21@example.com")
     account_uid = await _account(client)
     rule_uid = await _created_rule_uid(client, account_uid)
+    await _backdate_rules(db)
     await _add_close(db, "0056", 4, "36.00")
     await _add_close(db, "0056", 5, "36.40")
     generated = await DcaService(db).generate_due_buys(as_of=date(2027, 1, 5))
@@ -217,10 +329,15 @@ async def test_s150_21_delete_rule_preserves_existing_buy_and_stops_generation(
     ).scalar_one()
 
     deleted = await client.delete(f"/api/v1/dca-rules/{rule_uid}")
+    # 刪除後 1/15 那期有收盤價可用，仍不產生
+    await _add_close(db, "0056", 14, "36.00")
+    await _add_close(db, "0056", 15, "36.40")
     later = await DcaService(db).generate_due_buys(as_of=date(2027, 1, 16))
 
     assert deleted.status_code == 200
     assert later == []
+    assert (await client.get("/api/v1/dca-rules")).json()["data"]["total"] == 0
+    await db.refresh(asset)
     assert asset.input_quantity == Decimal("79.0000")
     assert (
         await db.execute(select(Account.balance).where(Account.account_uid == UUID(account_uid)))

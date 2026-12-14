@@ -171,6 +171,7 @@ async def test_s150_26_trade_list_marks_estimated_and_manual_buys(
         asset_name="0056",
         days_of_month=[5],
         fee=Decimal("1.00"),
+        created_at=datetime(2026, 12, 20, 4, 0, tzinfo=UTC),
         created_by=user_uid,
         updated_by=user_uid,
     )

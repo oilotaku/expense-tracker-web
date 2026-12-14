@@ -1132,6 +1132,10 @@ async def test_s130_10_list_returns_trade_summary_and_filter_by_trade(
     assert sell_item["trade"]["asset_name"] == "2330"
     non_trade = [i for i in all_res.json()["data"]["items"] if i["transaction_type"] != "trade"]
     assert len(non_trade) == 1
+    assert non_trade[0]["trade"] is None
+
+    detail = await client.get(f"/api/v1/transactions/{buy_tx}")
+    assert detail.json()["data"]["trade"]["side"] == "buy"
 
 
 async def test_s150_26_transaction_trade_summary_marks_estimated_buy(
@@ -1165,6 +1169,7 @@ async def test_s150_26_transaction_trade_summary_marks_estimated_buy(
         asset_name="0056",
         days_of_month=[5],
         fee=Decimal("1.00"),
+        created_at=datetime(2026, 12, 20, 4, 0, tzinfo=UTC),
         created_by=user_uid,
         updated_by=user_uid,
     )

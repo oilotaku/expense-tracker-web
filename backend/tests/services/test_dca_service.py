@@ -32,6 +32,9 @@ AS_OF = date(2027, 1, 16)
 NOW = datetime(2027, 1, 16, 4, 0, tzinfo=UTC)
 
 
+_RULE_CREATED_AT = datetime(2026, 12, 20, 4, 0, tzinfo=UTC)
+
+
 async def _user(db: AsyncSession) -> UUID:
     user = await UserRepository(db).create_user(f"dca-{uuid4().hex}@example.com", "dummy", NOW)
     return user.user_uid
@@ -78,6 +81,8 @@ async def _rule(
         days_of_month=days,
         fee=Decimal("1"),
         last_generated_date=last,
+        # 從未產生過的規則從「建立日隔天」起算；固定建立時間，測試才不會隨真實日期變動
+        created_at=_RULE_CREATED_AT,
         created_by=user_uid,
         updated_by=user_uid,
     )
@@ -133,6 +138,33 @@ async def test_s150_05_due_on_trading_day_creates_estimated_buy(db: AsyncSession
         select(Transaction).where(Transaction.transaction_uid == generated[0].transaction_uid)
     )
     assert tx is not None and tx.description == "買入 0056 79股 定期定額（估算）"
+    balance = await db.scalar(select(Account.balance).where(Account.account_uid == account_uid))
+    assert balance == Decimal("97123.00")
+    asset = await db.scalar(
+        select(FinancialAsset).where(
+            FinancialAsset.financial_asset_uid == generated[0].financial_asset_uid
+        )
+    )
+    assert asset is not None
+    assert asset.input_quantity == Decimal("79")
+    assert asset.principal_amount == Decimal("2877")
+
+
+async def test_s150_06_two_due_dates_rolling_to_same_close_create_two_buys(
+    db: AsyncSession,
+) -> None:
+    user_uid = await _user(db)
+    account_uid = await _account(db, user_uid)
+    # 1/9（六）、1/10（日）都順延到 1/11（一）：兩期各記一筆
+    await _rule(db, user_uid, account_uid, [9, 10])
+    await _close(db, "0056", date(2027, 1, 8), "36.00")
+    await _close(db, "0056", date(2027, 1, 11), "36.40")
+
+    generated = await _service(db).generate_due_buys(as_of=date(2027, 1, 11))
+
+    assert [trade.trade_date for trade in generated] == [date(2027, 1, 11), date(2027, 1, 11)]
+    balance = await db.scalar(select(Account.balance).where(Account.account_uid == account_uid))
+    assert balance == Decimal("100000") - 2 * Decimal("2877")
 
 
 async def test_s150_06_weekend_due_date_rolls_to_next_close(db: AsyncSession) -> None:
