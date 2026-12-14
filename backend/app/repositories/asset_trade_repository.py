@@ -72,6 +72,7 @@ class AssetTradeRepository:
         cost: Decimal | None,
         realized_gain: Decimal | None,
         has_removed_holding: bool,
+        recurring_rule_uid: UUID | None = None,
         created_by: UUID,
     ) -> AssetTrade:
         trade = AssetTrade(
@@ -88,6 +89,7 @@ class AssetTradeRepository:
             cost=cost,
             realized_gain=realized_gain,
             has_removed_holding=has_removed_holding,
+            recurring_rule_uid=recurring_rule_uid,
             created_by=created_by,
             updated_by=created_by,
         )
@@ -115,6 +117,44 @@ class AssetTradeRepository:
             .where(
                 AssetTrade.financial_asset_uid == financial_asset_uid,
                 AssetTrade.is_deleted.is_(False),
+            )
+            .order_by(*_LATEST_FIRST)
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def has_manual_buy_on_date(self, user_uid: UUID, ticker: str, trade_date: date) -> bool:
+        stmt = (
+            select(AssetTrade.asset_trade_uid)
+            .join(
+                FinancialAsset,
+                FinancialAsset.financial_asset_uid == AssetTrade.financial_asset_uid,
+            )
+            .where(
+                AssetTrade.user_uid == user_uid,
+                AssetTrade.side == AssetTradeSide.BUY,
+                AssetTrade.recurring_rule_uid.is_(None),
+                AssetTrade.trade_date == trade_date,
+                AssetTrade.is_deleted.is_(False),
+                FinancialAsset.name == ticker,
+                FinancialAsset.asset_type == "stock",
+            )
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
+
+    async def latest_trade_date_for_ticker(self, user_uid: UUID, ticker: str) -> date | None:
+        stmt = (
+            select(AssetTrade.trade_date)
+            .join(
+                FinancialAsset,
+                FinancialAsset.financial_asset_uid == AssetTrade.financial_asset_uid,
+            )
+            .where(
+                AssetTrade.user_uid == user_uid,
+                AssetTrade.is_deleted.is_(False),
+                FinancialAsset.name == ticker,
+                FinancialAsset.asset_type == "stock",
             )
             .order_by(*_LATEST_FIRST)
             .limit(1)

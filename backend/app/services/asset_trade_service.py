@@ -134,6 +134,8 @@ class AssetTradeService:
         unit: str,
         amount: Decimal,
         trade_date: date,
+        recurring_rule_uid: UUID | None = None,
+        description_suffix: str = "",
     ) -> TradeResult:
         name = name.strip()
         self._validate_trade(quantity, amount, trade_date)
@@ -187,6 +189,8 @@ class AssetTradeService:
                 amount=amount,
                 cost=None,
                 has_removed_holding=False,
+                recurring_rule_uid=recurring_rule_uid,
+                description_suffix=description_suffix,
             )
             await self.account_repo.adjust_balance(account_uid, -amount)
         return TradeResult(trade=trade, asset=asset)
@@ -379,6 +383,8 @@ class AssetTradeService:
         amount: Decimal,
         cost: Decimal | None,
         has_removed_holding: bool,
+        recurring_rule_uid: UUID | None = None,
+        description_suffix: str = "",
     ) -> AssetTrade:
         verb = "買入" if side is AssetTradeSide.BUY else "賣出"
         transaction = await self.trade_repo.create_transaction(
@@ -386,7 +392,9 @@ class AssetTradeService:
             account_uid=account_uid,
             # 成交日期在 API_TZ 的當地午夜，轉存 UTC（同週期交易的到期日寫法，→ CORE-043/044）
             transaction_date=to_utc(datetime.combine(trade_date, time.min, tzinfo=API_TZ)),
-            description=f"{verb} {asset.name} {_format_quantity(quantity)}{unit}",
+            description=(
+                f"{verb} {asset.name} {_format_quantity(quantity)}{unit}{description_suffix}"
+            ),
             amount=amount,
             created_by=user_uid,
         )
@@ -405,6 +413,7 @@ class AssetTradeService:
             realized_gain=amount - cost if cost is not None else None,
             has_removed_holding=has_removed_holding,
             created_by=user_uid,
+            recurring_rule_uid=recurring_rule_uid,
         )
 
     def _atomic(self) -> AsyncSessionTransaction:

@@ -187,6 +187,35 @@ class RecurringRuleRepository:
         )
         return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
 
+    async def list_pending_dca(self) -> list[tuple[RecurringRule, str]]:
+        """啟用中且帳戶未刪除的定期定額規則與帳戶幣別。"""
+        stmt = (
+            select(RecurringRule, Account.currency)
+            .join(Account, Account.account_uid == RecurringRule.account_uid)
+            .where(
+                Account.is_deleted.is_(False),
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .order_by(RecurringRule.created_at)
+        )
+        return [(rule, currency) for rule, currency in (await self.db.execute(stmt)).all()]
+
+    async def find_dca_for_update(self, recurring_rule_uid: UUID) -> RecurringRule | None:
+        stmt = (
+            select(RecurringRule)
+            .where(
+                RecurringRule.recurring_rule_uid == recurring_rule_uid,
+                RecurringRule.is_deleted.is_(False),
+                RecurringRule.is_active.is_(True),
+                RecurringRule.transaction_type == TransactionType.TRADE,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
 
 def _skip_due_dates_in_paid_period(rule: RecurringRule) -> None:
     """改了起算日 / 週期：新排程在 `last_generated_date` 所在同一期剩下的到期日視為本期已付，

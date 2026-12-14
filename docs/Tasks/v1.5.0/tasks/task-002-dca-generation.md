@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 定期定額產生服務、收盤價清單、兩個觸發點（後端）
-status: pending
+status: done
 parallel: false
 depends_on: [task-001]
 affected_files:
@@ -64,6 +64,6 @@ S150-22（刪除產生的買入後再執行不會補回）、S150-23（產生買
 
 ## Acceptance（在 backend 容器內）
 
-- [ ] `uv run pytest tests/services/test_dca_service.py tests/services/test_stock_close_service.py tests/api/test_internal.py tests/services/test_asset_trade_service.py` 全綠
-- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
-- [ ] `grep -rn "1\.05" backend/app | grep -v "app/utils/dca.py"` 沒有輸出（估算係數只有一處）
+- [x] `uv run pytest tests/services/test_dca_service.py tests/services/test_stock_close_service.py tests/api/test_internal.py tests/services/test_asset_trade_service.py` 全綠
+- [x] `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest` 全綠
+- [x] `grep -rn "1\.05" backend/app | grep -v "app/utils/dca.py"` 沒有輸出（估算係數只有一處）

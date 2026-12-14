@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.stock_price_client import StockQuote
 from app.models.financial_asset import FinancialAsset
+from app.models.recurring_rule import RecurringRule
 from app.models.stock_close_price import StockClosePrice
+from app.models.transaction import TransactionType
 
 
 class StockClosePriceRepository:
@@ -15,14 +17,47 @@ class StockClosePriceRepository:
         self.db = db
 
     async def list_held_tickers(self) -> list[str]:
-        """所有使用者目前持有（未軟刪）的台股股號，去重排序。"""
+        """持有中的台股與啟用中定期定額標的，去重排序。"""
         stmt = (
             select(FinancialAsset.name)
             .where(FinancialAsset.asset_type == "stock", FinancialAsset.is_deleted.is_(False))
-            .distinct()
-            .order_by(FinancialAsset.name)
+            .union(
+                select(RecurringRule.asset_name).where(
+                    RecurringRule.transaction_type == TransactionType.TRADE,
+                    RecurringRule.is_active.is_(True),
+                    RecurringRule.is_deleted.is_(False),
+                    RecurringRule.asset_name.is_not(None),
+                )
+            )
+            .order_by("name")
         )
-        return list((await self.db.scalars(stmt)).all())
+        return [ticker for ticker in (await self.db.scalars(stmt)).all() if ticker is not None]
+
+    async def first_on_or_after(self, ticker: str, trade_date: date) -> StockClosePrice | None:
+        stmt = (
+            select(StockClosePrice)
+            .where(
+                StockClosePrice.ticker == ticker,
+                StockClosePrice.trade_date >= trade_date,
+                StockClosePrice.is_deleted.is_(False),
+            )
+            .order_by(StockClosePrice.trade_date)
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def latest_before(self, ticker: str, trade_date: date) -> StockClosePrice | None:
+        stmt = (
+            select(StockClosePrice)
+            .where(
+                StockClosePrice.ticker == ticker,
+                StockClosePrice.trade_date < trade_date,
+                StockClosePrice.is_deleted.is_(False),
+            )
+            .order_by(StockClosePrice.trade_date.desc())
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def upsert(self, quotes: Sequence[StockQuote], fetched_at: datetime) -> int:
         """同股號同交易日已存在就覆寫價格與 `fetched_at`；沒有 `trade_date` 的報價略過。"""

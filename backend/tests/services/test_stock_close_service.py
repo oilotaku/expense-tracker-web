@@ -15,8 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.stock_price_client import StockQuote, TwseMisClient, TwseMisTimeoutError
 from app.models.financial_asset import FinancialAsset
+from app.models.recurring_rule import RecurringIntervalUnit, RecurringRule
+from app.models.transaction import TransactionType
 from app.models.user import User
+from app.repositories.account_repository import AccountRepository
 from app.repositories.stock_close_price_repository import StockClosePriceRepository
+from app.repositories.user_repository import UserRepository
 from app.services.net_worth_service import NetWorthPricingUnavailableError, NetWorthService
 from app.services.stock_close_service import (
     MARKET_TZ,
@@ -137,6 +141,93 @@ async def test_snapshot_saves_held_tickers_with_mis_trade_date(db: AsyncSession)
     assert {r.trade_date for r in rows.values()} == {date(2026, 11, 10)}
     assert rows["9903"].close_price == Decimal("12.3400")
     assert rows["9903"].name == "n9903"
+
+
+@respx.mock
+async def test_s150_25_snapshot_includes_active_dca_symbols_only(
+    db: AsyncSession,
+) -> None:
+    user = await UserRepository(db).create_user(
+        "close-dca@example.com", "dummy_hash", datetime(2026, 11, 10, tzinfo=UTC)
+    )
+    account = await AccountRepository(db).create(
+        user_uid=user.user_uid,
+        name="現金",
+        balance=Decimal(0),
+        created_by=user.user_uid,
+    )
+    active = RecurringRule(
+        user_uid=user.user_uid,
+        account_uid=account.account_uid,
+        category_uid=None,
+        description="定期定額",
+        amount=Decimal(3000),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2026, 11, 1),
+        asset_name="9909",
+        days_of_month=[5],
+        fee=Decimal(1),
+        created_by=user.user_uid,
+        updated_by=user.user_uid,
+    )
+    paused = RecurringRule(
+        user_uid=user.user_uid,
+        account_uid=account.account_uid,
+        category_uid=None,
+        description="暫停定期定額",
+        amount=Decimal(3000),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2026, 11, 1),
+        asset_name="9910",
+        days_of_month=[5],
+        fee=Decimal(1),
+        is_active=False,
+        created_by=user.user_uid,
+        updated_by=user.user_uid,
+    )
+    deleted = RecurringRule(
+        user_uid=user.user_uid,
+        account_uid=account.account_uid,
+        category_uid=None,
+        description="刪除定期定額",
+        amount=Decimal(3000),
+        transaction_type=TransactionType.TRADE,
+        payment_method="",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=date(2026, 11, 1),
+        asset_name="9911",
+        days_of_month=[5],
+        fee=Decimal(1),
+        is_deleted=True,
+        created_by=user.user_uid,
+        updated_by=user.user_uid,
+    )
+    db.add_all([active, paused, deleted])
+    await db.flush()
+    tickers = await StockClosePriceRepository(db).list_held_tickers()
+    assert tickers == ["9909"]
+    respx.get(url__regex=_MIS_URL).mock(
+        return_value=httpx.Response(
+            200,
+            text=json.dumps(
+                {"msgArray": [{"c": "9909", "n": "9909", "z": "12.34", "d": "20261110"}]}
+            ),
+        )
+    )
+
+    saved = await StockCloseService(db, now=_clock(_tpe(2026, 11, 10, 14, 40))).snapshot(
+        TwseMisClient()
+    )
+
+    assert saved == 1
+    assert "9909" in await StockClosePriceRepository(db).latest_by_tickers(["9909"])
 
 
 async def test_fresh_close_prices_only_outside_session_and_after_last_close(

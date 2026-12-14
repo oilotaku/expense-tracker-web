@@ -1,6 +1,6 @@
 """內部排程觸發 API（`POST /internal/recurring/run`）：獨立 secret 驗證，不走使用者 JWT。"""
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -41,9 +41,56 @@ async def test_run_recurring_with_correct_secret_returns_200(client: AsyncClient
     assert "generated" in res.json()["data"]
 
 
+async def test_run_recurring_response_includes_dca_generated(client: AsyncClient) -> None:
+    headers = {"X-Internal-Secret": get_settings().INTERNAL_TRIGGER_SECRET}
+    res = await client.post("/api/v1/internal/recurring/run", headers=headers)
+
+    assert res.status_code == 200
+    assert "dca_generated" in res.json()["data"]
+
+
 async def test_run_stock_close_without_secret_returns_401(client: AsyncClient) -> None:
     res = await client.post("/api/v1/internal/stock-close/run")
     assert res.status_code == 401
+
+
+async def test_run_stock_close_returns_dca_count_without_running_fixed_recurring(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    today = datetime.now(API_TZ).date()
+    user = await UserRepository(db).create_user(
+        "internal-stock-close@example.com", "dummy_hash", datetime.now(UTC)
+    )
+    account = await AccountRepository(db).create(
+        user_uid=user.user_uid,
+        name="現金",
+        balance=Decimal(100),
+        created_by=user.user_uid,
+    )
+    category = await CategoryRepository(db).create(user_uid=user.user_uid, name="日常")
+    rule = await RecurringRuleRepository(db).create(
+        user_uid=user.user_uid,
+        account_uid=account.account_uid,
+        category_uid=category.category_uid,
+        description="固定支出",
+        amount=Decimal(10),
+        transaction_type=TransactionType.EXPENSE,
+        payment_method="現金",
+        interval_unit=RecurringIntervalUnit.MONTH,
+        interval_count=1,
+        anchor_date=today,
+        created_by=user.user_uid,
+    )
+    rule.created_at = to_utc(datetime.combine(today - timedelta(days=1), time(12), tzinfo=API_TZ))
+    await db.flush()
+    headers = {"X-Internal-Secret": get_settings().INTERNAL_TRIGGER_SECRET}
+
+    res = await client.post("/api/v1/internal/stock-close/run", headers=headers)
+
+    assert res.status_code == 200
+    assert res.json()["data"]["dca_generated"] == 0
+    assert rule.last_generated_date is None
+    assert await TransactionRepository(db).list_by_user_uid(user.user_uid) == ([], 0)
 
 
 async def test_s120_01_s120_03_run_recurring_generates_each_weekly_due_date_once(
