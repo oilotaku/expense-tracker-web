@@ -3,7 +3,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CHAR, CheckConstraint, ForeignKey, Numeric, String
+from sqlalchemy import CHAR, CheckConstraint, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import BaseModel, public_uid
@@ -29,6 +29,9 @@ class Account(BaseModel):
     color: Mapped[str] = mapped_column(String(7), nullable=False, server_default="#9C96AF")
     # 圖示 key；只驗證非空/長度上限，不做 enum 檢查（合法清單由前端圖示選擇器維護，→ A9）
     icon: Mapped[str] = mapped_column(String(50), nullable=False, server_default="other")
+    # 使用者自訂順序（→ ADR-0011）：小的在前，同值再依 created_at、uid。新帳戶取該使用者
+    # 現有最大值 + 1；註冊 trigger 種入的預設帳戶走 server_default 0。刪除不重排號碼。
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
     __table_args__ = (
         CheckConstraint(f"currency IN ({_CURRENCY_LIST_SQL})", name="ck_accounts_currency"),

@@ -54,6 +54,14 @@ class AccountUpdateRequest(ApiInput):
         return _validate_color_format(v) if v is not None else v
 
 
+class AccountReorderRequest(ApiInput):
+    account_uids: list[UUID] = Field(
+        min_length=1,
+        max_length=500,
+        description="自己所有未刪除帳戶的 account_uid，依新順序排列，每個恰好一次",
+    )
+
+
 class AccountResponse(ApiSchema):
     account_uid: UUID
     name: str
@@ -61,6 +69,7 @@ class AccountResponse(ApiSchema):
     currency: SupportedCurrency
     color: str
     icon: str
+    sort_order: int
 
     @field_serializer("balance", when_used="json")
     def _balance_to_str(self, v: Decimal) -> str:
