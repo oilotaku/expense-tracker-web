@@ -45,6 +45,9 @@ export interface AccountResponse {
   color: string
   // 圖示 key，合法清單由 <IconPicker> 維護（→ A9），後端只驗證非空字串
   icon: string
+  // v1.6.0（ADR-0011）：使用者自訂順序，小的在前。後端已依此排好，前端**不**自行排序（S160-04），
+  // 一律照 API 回傳順序顯示；選填以相容尚未帶此欄位的回應。
+  sort_order?: number
 }
 
 export interface AccountListResponse {
@@ -70,10 +73,15 @@ export interface AccountUpdateRequest {
   icon?: string
 }
 
+// ADR-0011：整批送出「自己所有未刪除帳戶」的完整順序；組成不符一律 422。
+export interface AccountReorderRequest {
+  account_uids: string[]
+}
+
 const accountsApi = baseApi
   // 'Account' tag 已由 transactionsApi.ts（下拉選單唯讀 query）註冊；本檔的 CRUD mutation
   // invalidate 同一 tag，讓交易表單的帳戶下拉選單在此頁新增/改名/刪除後自動失效重抓。
-  .enhanceEndpoints({ addTagTypes: ['Account'] })
+  .enhanceEndpoints({ addTagTypes: ['Account', 'NetWorth'] })
   .injectEndpoints({
     endpoints: (build) => ({
       listAccounts: build.query<AccountListResponse, void>({
@@ -111,6 +119,27 @@ const accountsApi = baseApi
           { type: 'Account' as const, id: 'LIST' },
         ],
       }),
+      // 成功回應即新順序（同 GET /accounts 格式）：先直接寫回 listAccounts 快取讓帳戶頁立即以新順序
+      // 顯示，再 invalidate 帳戶清單（含交易表單的帳戶選單）與淨資產（其帳戶清單同樣依此順序）。
+      reorderAccounts: build.mutation<AccountListResponse, AccountReorderRequest>({
+        query: (body) => ({ url: 'accounts/order', method: 'PUT', body }),
+        transformResponse: (res: ApiResponse<AccountListResponse>) => unwrapData(res),
+        async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+          try {
+            const { data } = await queryFulfilled
+            dispatch(accountsApi.util.upsertQueryData('listAccounts', undefined, data))
+          } catch {
+            // 失敗由呼叫端以 unwrap() 的 rejection 處理（顯示錯誤、還原順序）
+          }
+        },
+        invalidatesTags: (_result, error) =>
+          error
+            ? []
+            : [
+                { type: 'Account' as const, id: 'LIST' },
+                { type: 'NetWorth' as const, id: 'SUMMARY' },
+              ],
+      }),
     }),
     overrideExisting: false,
   })
@@ -120,4 +149,5 @@ export const {
   useCreateAccountMutation,
   useUpdateAccountMutation,
   useDeleteAccountMutation,
+  useReorderAccountsMutation,
 } = accountsApi

@@ -9,6 +9,7 @@ import {
   useCreateAccountMutation,
   useDeleteAccountMutation,
   useListAccountsQuery,
+  useReorderAccountsMutation,
   useUpdateAccountMutation,
 } from './accountsApi'
 
@@ -172,5 +173,51 @@ describe('accountsApi', () => {
     const [deleteAccount] = result.current
 
     await expect(deleteAccount('a-cash').unwrap()).resolves.toBeUndefined()
+  })
+  it('S160-10 reorderAccounts：PUT /accounts/order，body 帶完整 account_uids，回傳新順序清單', async () => {
+    const BANK = { ...CASH_ACCOUNT, account_uid: 'a-bank', name: '銀行', sort_order: 0 }
+    const CASH = { ...CASH_ACCOUNT, sort_order: 1 }
+    let capturedMethod: string | undefined
+    let capturedBody: unknown
+    server.use(
+      http.put(`${ACCOUNTS_URL}/order`, async ({ request }) => {
+        capturedMethod = request.method
+        capturedBody = await request.json()
+        return HttpResponse.json({
+          success: true,
+          data: { items: [BANK, CASH], total: 2 },
+          detail: null,
+          response_code: 200,
+        })
+      }),
+    )
+
+    const { result } = renderWithStore(() => useReorderAccountsMutation())
+    const [reorderAccounts] = result.current
+
+    const response = await reorderAccounts({ account_uids: ['a-bank', 'a-cash'] }).unwrap()
+
+    expect(capturedMethod).toBe('PUT')
+    expect(capturedBody).toEqual({ account_uids: ['a-bank', 'a-cash'] })
+    expect(response.items.map((a) => a.account_uid)).toEqual(['a-bank', 'a-cash'])
+  })
+
+  it('S160-13 reorderAccounts：後端 422 時錯誤帶後端訊息', async () => {
+    server.use(
+      http.put(`${ACCOUNTS_URL}/order`, () =>
+        HttpResponse.json(
+          { success: false, data: null, detail: '帳戶清單已變更，請重新整理後再排序', response_code: 422 },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    const { result } = renderWithStore(() => useReorderAccountsMutation())
+    const [reorderAccounts] = result.current
+
+    await expect(reorderAccounts({ account_uids: ['a-cash'] }).unwrap()).rejects.toMatchObject({
+      status: 422,
+      data: { detail: '帳戶清單已變更，請重新整理後再排序' },
+    })
   })
 })
