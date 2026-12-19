@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: 帳戶排序 e2e（route mock，不碰 DB）、CHANGELOG 與版號
-status: pending
+status: done
 parallel: false
 depends_on: [task-002, task-003]
 affected_files:

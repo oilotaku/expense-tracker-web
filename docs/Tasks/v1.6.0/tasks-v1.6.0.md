@@ -1,18 +1,18 @@
 # Tasks v1.6.0
 
-> 狀態：進行中（task 0/4）
+> 狀態：實作完成（task 4/4；待合併、部署與 iOS 實機走查，見收口清單）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 帳戶排序欄位、migration、更新順序 API、ADR-0011（後端） | pending | — | — | `backend/alembic/versions/2026_12_19_1200-add_account_sort_order.py`、`backend/app/models/account.py`、`backend/app/repositories/account_repository.py`、`backend/app/api/v1/accounts.py` … | — |
-| 002 | 網頁帳戶頁排序模式（拖移＋上移／下移） | pending | 與 003 並行 | 001 | `frontend/src/lib/api/accountsApi.ts`、`frontend/src/app/accounts/page.tsx`、`frontend/src/components/accounts/AccountReorderList.tsx` … | — |
-| 003 | iOS 帳戶管理排序模式 | pending | 與 002 並行 | 001 | `ios/ExpenseTracker/Core/Logic/AccountReorder.swift`、`ios/ExpenseTracker/Features/More/MoreView.swift`、`ios/ExpenseTracker/Core/AppState.swift` … | — |
-| 004 | 帳戶排序 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | pending | — | 002、003 | `frontend/e2e/account-order.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml` | — |
+| 001 | 帳戶排序欄位、migration、更新順序 API、ADR-0011（後端） | done | — | — | `backend/alembic/versions/2026_12_19_1200-add_account_sort_order.py`、`backend/app/models/account.py`、`backend/app/repositories/account_repository.py`、`backend/app/api/v1/accounts.py` … | 主 session |
+| 002 | 網頁帳戶頁排序模式（拖移＋上移／下移） | done | 與 003 並行 | 001 | `frontend/src/lib/api/accountsApi.ts`、`frontend/src/app/accounts/page.tsx`、`frontend/src/components/accounts/AccountReorderList.tsx` … | 子代理（主 session 驗收） |
+| 003 | iOS 帳戶管理排序模式 | done | 與 002 並行 | 001 | `ios/ExpenseTracker/Core/Logic/AccountReorder.swift`、`ios/ExpenseTracker/Features/More/MoreView.swift`、`ios/ExpenseTracker/Core/AppState.swift` … | 主 session |
+| 004 | 帳戶排序 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | done | — | 002、003 | `frontend/e2e/account-order.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`backend/pyproject.toml` | 主 session |
 
-- [ ] task-001
-- [ ] task-002
-- [ ] task-003
-- [ ] task-004
+- [x] task-001
+- [x] task-002
+- [x] task-003
+- [x] task-004
 
 001 先做（API 契約定案）；002、003 檔案不重疊可並行；004 收尾。
 
@@ -55,6 +55,6 @@
 
 ## 收口清單
 
-- [ ] 上線前備份正式庫（`_db-backups/expense-tracker-web-db-1/manual/pre-v1.6.0-*.dump`），在備份副本演練 migration
-- [ ] 部署後在正式站對 `account-order.spec.ts` 跑 e2e（route mock）
+- [x] 上線前備份正式庫 `_db-backups/expense-tracker-web-db-1/manual/pre-v1.6.0-20261219.dump`，在臨時 postgres 容器還原副本演練 migration：30 個帳戶回填後順序雜湊與上線前相同、號碼不重複
+- [ ] 部署後在正式站對 `account-order.spec.ts` 跑 e2e（route mock；部署前已對本機 build 跑過 8/8）
 - [ ] iOS 編譯（ios-build）、裝到 LiveContainer 後走 S160-14～18、S160-20

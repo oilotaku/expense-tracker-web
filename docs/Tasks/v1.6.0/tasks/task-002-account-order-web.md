@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 網頁帳戶頁排序模式（拖移＋上移／下移）
-status: pending
+status: done
 parallel: true
 depends_on: [task-001]
 affected_files:

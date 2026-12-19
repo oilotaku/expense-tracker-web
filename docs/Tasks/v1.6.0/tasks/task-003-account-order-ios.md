@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: iOS 帳戶管理排序模式
-status: pending
+status: done
 parallel: true
 depends_on: [task-001]
 affected_files:

@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 帳戶排序欄位、migration、更新順序 API、ADR-0011（後端）
-status: pending
+status: done
 parallel: false
 depends_on: []
 affected_files:
