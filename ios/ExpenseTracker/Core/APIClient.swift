@@ -77,6 +77,10 @@ final class APIClient {
         try decode(await perform("PATCH", path, body: try encoder.encode(body)))
     }
 
+    func put<T: Decodable, B: Encodable>(_ path: String, _ body: B) async throws -> T {
+        try decode(await perform("PUT", path, body: try encoder.encode(body)))
+    }
+
     func postVoid<B: Encodable>(_ path: String, _ body: B) async throws {
         _ = try await perform("POST", path, body: try encoder.encode(body))
     }

@@ -47,7 +47,13 @@ struct Account: Codable, Hashable, Identifiable {
     var currency: Currency
     var color: String
     var icon: String
+    /// v1.6.0 自訂順序（ADR-0011）；舊伺服器沒有這個欄位，所以選填。清單順序以 API 回傳順序為準。
+    var sort_order: Int?
     var id: UUID { account_uid }
+}
+
+struct AccountReorderRequest: Encodable {
+    let account_uids: [UUID]
 }
 
 struct AccountCreateRequest: Encodable {
