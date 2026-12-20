@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import AppError, NotFoundError
 from app.core.response import success
 from app.models.user import User
 from app.repositories.account_repository import AccountRepository
@@ -13,6 +13,7 @@ from app.repositories.recurring_rule_repository import RecurringRuleRepository
 from app.schemas.account import (
     AccountCreateRequest,
     AccountListResponse,
+    AccountReorderRequest,
     AccountResponse,
     AccountUpdateRequest,
 )
@@ -23,6 +24,8 @@ router = APIRouter(prefix="/accounts")
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+_REORDER_MISMATCH_DETAIL = "帳戶清單已變更，請重新整理後再排序"
 
 
 @router.post(
@@ -56,6 +59,28 @@ async def list_accounts(
     db: DbSession, current_user: CurrentUser
 ) -> ApiResponse[AccountListResponse]:
     accounts = await AccountRepository(db).list_by_user_uid(current_user.user_uid)
+    items = [AccountResponse.model_validate(a) for a in accounts]
+    return success(data=AccountListResponse(items=items, total=len(items)))
+
+
+@router.put(
+    "/order",
+    response_model=ApiResponse[AccountListResponse],
+    summary="更新帳戶順序",
+    description=(
+        "送出自己所有未刪除帳戶的完整新順序（每個 account_uid 恰好一次），成功回傳新順序的帳戶清單"
+        "（格式同 `GET /accounts`）。清單與目前帳戶不符（重複、缺漏、多出、已刪除或別人的帳戶，"
+        "例如另一台裝置剛新增或刪除帳戶）回 422 且順序不變。→ ADR-0011"
+    ),
+    responses={422: {"description": "帳戶清單與目前帳戶不符"}},
+)
+async def reorder_accounts(
+    payload: AccountReorderRequest, db: DbSession, current_user: CurrentUser
+) -> ApiResponse[AccountListResponse]:
+    repo = AccountRepository(db)
+    if not await repo.reorder(current_user.user_uid, payload.account_uids):
+        raise AppError(_REORDER_MISMATCH_DETAIL, response_code=422, status_code=422)
+    accounts = await repo.list_by_user_uid(current_user.user_uid)
     items = [AccountResponse.model_validate(a) for a in accounts]
     return success(data=AccountListResponse(items=items, total=len(items)))
 

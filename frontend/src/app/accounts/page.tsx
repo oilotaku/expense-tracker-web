@@ -11,11 +11,13 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { CHART_SWATCH_COLORS, ColorSwatchPicker } from '@/components/common/ColorSwatchPicker'
 import { IconPicker } from '@/components/common/IconPicker'
 import { AccountCard } from '@/components/accounts/AccountCard'
+import { AccountReorderList } from '@/components/accounts/AccountReorderList'
 import {
   SUPPORTED_CURRENCIES,
   useCreateAccountMutation,
   useDeleteAccountMutation,
   useListAccountsQuery,
+  useReorderAccountsMutation,
   useUpdateAccountMutation,
   type AccountResponse,
   type SupportedCurrency,
@@ -38,6 +40,15 @@ function getErrorMessage(error: FetchBaseQueryError | SerializedError | undefine
     return '發生錯誤，請稍後再試'
   }
   return error.message ?? '發生錯誤，請稍後再試'
+}
+
+// unwrap() 的 rejection 型別是 unknown；只有長得像 FetchBaseQueryError（有 status）才交給
+// getErrorMessage 取後端 detail，其餘一律當 SerializedError 給通用訊息（FE-029 型別收窄）。
+function toQueryError(value: unknown): FetchBaseQueryError | SerializedError {
+  if (value !== null && typeof value === 'object' && 'status' in value) {
+    return value as FetchBaseQueryError
+  }
+  return {}
 }
 
 // 對齊後端 Account model 的 icon server_default（backend/app/models/account.py）
@@ -180,6 +191,27 @@ export default function AccountsPage(): ReactNode {
   const [updateAccount] = useUpdateAccountMutation()
   const [deleteAccount, { isLoading: isDeleting }] = useDeleteAccountMutation()
 
+  // v1.6.0 排序模式（ADR-0011）：模式中停用新增／編輯／刪除（盲點 5），避免帳戶組成在排序途中改變。
+  const [isReordering, setIsReordering] = useState(false)
+  const [reorderError, setReorderError] = useState('')
+  const [reorderAccounts, { isLoading: isSavingOrder }] = useReorderAccountsMutation()
+
+  function startReorder(): void {
+    setReorderError('')
+    setIsReordering(true)
+  }
+
+  async function handleSaveOrder(accountUids: string[]): Promise<void> {
+    try {
+      // 成功時 accountsApi 以回應寫回 listAccounts 快取，卡片直接照新順序顯示
+      await reorderAccounts({ account_uids: accountUids }).unwrap()
+    } catch (saveError) {
+      // S160-13：離開排序模式＝回到 API 原順序，並顯示錯誤（422 用後端訊息）
+      setReorderError(getErrorMessage(toQueryError(saveError)))
+    }
+    setIsReordering(false)
+  }
+
   async function commitAccountUpdate(
     accountUid: string,
     patch: { name?: string; balance?: string; color?: string; icon?: string },
@@ -226,13 +258,15 @@ export default function AccountsPage(): ReactNode {
         <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 bg-bg p-6">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold text-text-primary md:text-3xl">帳戶管理</h1>
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="hidden min-h-11 items-center rounded-md bg-primary-600 px-4 font-medium text-text-inverse transition-colors hover:bg-primary-700 md:inline-flex md:min-h-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-            >
-              ＋ 新增帳戶
-            </button>
+            {!isReordering && (
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(true)}
+                className="hidden min-h-11 items-center rounded-md bg-primary-600 px-4 font-medium text-text-inverse transition-colors hover:bg-primary-700 md:inline-flex md:min-h-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+              >
+                ＋ 新增帳戶
+              </button>
+            )}
           </div>
 
           {isLoading && <LoadingState />}
@@ -247,7 +281,33 @@ export default function AccountsPage(): ReactNode {
           {!isLoading && !error && accounts.length === 0 && (
             <EmptyState title="尚未建立任何帳戶" description="先新增一個帳戶（例如：現金、常用的銀行），才能記帳" />
           )}
-          {!isLoading && !error && accounts.length > 0 && (
+          {reorderError && (
+            <p role="alert" className="text-sm text-danger-700">
+              {reorderError}
+            </p>
+          )}
+          {!isLoading && !error && isReordering && (
+            <AccountReorderList
+              accounts={accounts}
+              isSaving={isSavingOrder}
+              onSave={(accountUids) => {
+                void handleSaveOrder(accountUids)
+              }}
+              onCancel={() => setIsReordering(false)}
+            />
+          )}
+          {!isLoading && !error && !isReordering && accounts.length > 1 && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={startReorder}
+                className="min-h-11 rounded-md border border-border px-4 font-medium text-text-primary transition-colors hover:bg-surface-sunken md:min-h-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+              >
+                調整順序
+              </button>
+            </div>
+          )}
+          {!isLoading && !error && !isReordering && accounts.length > 0 && (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {accounts.map((account) => (
                 <AccountCard
@@ -267,13 +327,15 @@ export default function AccountsPage(): ReactNode {
 
           {/* design-spec §9.6：行動端底部常駐「＋新增帳戶」全寬按鈕，跟隨頁面內容捲動
               （非 fixed，→ FE-057 主版型禁 fixed，overlay 由 <Dialog> 本身負責定位） */}
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="min-h-11 w-full rounded-md bg-primary-600 px-4 font-medium text-text-inverse transition-colors hover:bg-primary-700 md:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-          >
-            ＋ 新增帳戶
-          </button>
+          {!isReordering && (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="min-h-11 w-full rounded-md bg-primary-600 px-4 font-medium text-text-inverse transition-colors hover:bg-primary-700 md:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            >
+              ＋ 新增帳戶
+            </button>
+          )}
 
           <AccountCreateDialog open={isCreateOpen} defaultColor={defaultColor} onOpenChange={setIsCreateOpen} />
 

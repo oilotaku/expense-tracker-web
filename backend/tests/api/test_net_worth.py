@@ -528,3 +528,38 @@ async def test_net_worth_foreign_currency_pricing_timeout_returns_424(client: As
     body = res.json()
     assert res.status_code == 424
     assert body["success"] is False
+
+
+async def test_s160_04_net_worth_accounts_follow_custom_order(client: AsyncClient) -> None:
+    """v1.6.0：淨資產的帳戶清單（只列外幣帳戶）照使用者自訂順序（→ ADR-0011）。"""
+    await _register_and_login(client, "s160-04-networth@example.com")
+    _override_pricing(
+        lambda: _FakePricingService(
+            exchange_rates={("USD", "TWD"): Decimal("31.5"), ("JPY", "TWD"): Decimal("0.2")}
+        )
+    )
+    uids: list[str] = []
+    for name, currency in [("日幣", "JPY"), ("美金", "USD")]:
+        res = await client.post(
+            "/api/v1/accounts",
+            json={
+                "name": name,
+                "balance": "100.00",
+                "color": "#3E8FD0",
+                "icon": "bank",
+                "currency": currency,
+            },
+        )
+        assert res.status_code == 201
+        uids.append(res.json()["data"]["account_uid"])
+    jpy, usd = uids
+    defaults = [
+        item["account_uid"]
+        for item in (await client.get("/api/v1/accounts")).json()["data"]["items"]
+        if item["account_uid"] not in uids
+    ]
+    res = await client.put("/api/v1/accounts/order", json={"account_uids": [usd, *defaults, jpy]})
+    assert res.status_code == 200
+
+    body = (await client.get("/api/v1/net-worth")).json()["data"]
+    assert [item["account_uid"] for item in body["accounts"]] == [usd, jpy]

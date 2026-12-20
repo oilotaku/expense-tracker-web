@@ -38,11 +38,14 @@ const useCreateAccountMutation = vi.fn()
 const useUpdateAccountMutation = vi.fn()
 const useDeleteAccountMutation = vi.fn()
 const useListAccountsQuery = vi.fn()
+const reorderAccounts = vi.fn()
+const useReorderAccountsMutation = vi.fn()
 vi.mock('@/lib/api/accountsApi', () => ({
   useCreateAccountMutation: () => useCreateAccountMutation(),
   useUpdateAccountMutation: () => useUpdateAccountMutation(),
   useDeleteAccountMutation: () => useDeleteAccountMutation(),
   useListAccountsQuery: () => useListAccountsQuery(),
+  useReorderAccountsMutation: () => useReorderAccountsMutation(),
   SUPPORTED_CURRENCIES: ['TWD', 'USD', 'JPY', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD', 'KRW', 'THB'],
 }))
 
@@ -82,6 +85,9 @@ describe('AccountsPage', () => {
 
     deleteAccount.mockReset().mockReturnValue({ unwrap: () => Promise.resolve(undefined) })
     useDeleteAccountMutation.mockReset().mockReturnValue([deleteAccount, { isLoading: false, error: undefined }])
+
+    reorderAccounts.mockReset()
+    useReorderAccountsMutation.mockReset().mockReturnValue([reorderAccounts, { isLoading: false, error: undefined }])
 
     useListAccountsQuery.mockReset().mockReturnValue({
       data: { items: [CASH_ACCOUNT, BANK_ACCOUNT], total: 2 },
@@ -281,5 +287,101 @@ describe('AccountsPage', () => {
     useListAccountsQuery.mockReturnValue({ data: { items: [], total: 0 }, isLoading: false, error: undefined })
     render(<AccountsPage />)
     expect(screen.getByText('尚未建立任何帳戶')).toBeInTheDocument()
+  })
+  describe('帳戶排序（v1.6.0）', () => {
+    // 卡片順序以每張卡片「編輯 <名稱>」按鈕在 DOM 中的先後判斷
+    function cardOrder(): string[] {
+      return screen.getAllByLabelText(/^編輯 /).map((el) => (el.getAttribute('aria-label') ?? '').replace('編輯 ', ''))
+    }
+
+    it('S160-04 卡片順序 = API 回傳順序，前端不自行重排', () => {
+      useListAccountsQuery.mockReturnValue({
+        data: {
+          items: [
+            { ...BANK_ACCOUNT, sort_order: 0 },
+            { ...CASH_ACCOUNT, sort_order: 1 },
+          ],
+          total: 2,
+        },
+        isLoading: false,
+        error: undefined,
+      })
+      render(<AccountsPage />)
+      expect(cardOrder()).toEqual(['銀行', '現金'])
+    })
+
+    it('帳戶少於 2 個時不顯示「調整順序」', () => {
+      useListAccountsQuery.mockReturnValue({
+        data: { items: [CASH_ACCOUNT], total: 1 },
+        isLoading: false,
+        error: undefined,
+      })
+      render(<AccountsPage />)
+      expect(screen.queryByRole('button', { name: '調整順序' })).not.toBeInTheDocument()
+    })
+
+    it('排序模式中隱藏新增帳戶與卡片的編輯／刪除', () => {
+      render(<AccountsPage />)
+      fireEvent.click(screen.getByRole('button', { name: '調整順序' }))
+
+      expect(screen.queryByRole('button', { name: '＋ 新增帳戶' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('編輯 現金')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('刪除 現金')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '調整順序' })).not.toBeInTheDocument()
+    })
+
+    it('S160-10 調整後按「儲存」送出 PUT /accounts/order 的新順序，成功後離開排序模式並以新順序顯示卡片', async () => {
+      reorderAccounts.mockImplementation(() => ({
+        unwrap: () => {
+          // 模擬 RTK Query 以回應更新 listAccounts 快取
+          useListAccountsQuery.mockReturnValue({
+            data: { items: [BANK_ACCOUNT, CASH_ACCOUNT], total: 2 },
+            isLoading: false,
+            error: undefined,
+          })
+          return Promise.resolve({ items: [BANK_ACCOUNT, CASH_ACCOUNT], total: 2 })
+        },
+      }))
+      render(<AccountsPage />)
+
+      fireEvent.click(screen.getByRole('button', { name: '調整順序' }))
+      fireEvent.click(screen.getByRole('button', { name: '上移 銀行' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+      })
+
+      expect(reorderAccounts).toHaveBeenCalledExactlyOnceWith({ account_uids: ['a-bank', 'a-cash'] })
+      expect(screen.queryByRole('button', { name: '儲存' })).not.toBeInTheDocument()
+      expect(cardOrder()).toEqual(['銀行', '現金'])
+    })
+
+    it('S160-12 調整後按「取消」不送出，回到原順序', () => {
+      render(<AccountsPage />)
+
+      fireEvent.click(screen.getByRole('button', { name: '調整順序' }))
+      fireEvent.click(screen.getByRole('button', { name: '上移 銀行' }))
+      fireEvent.click(screen.getByRole('button', { name: '取消' }))
+
+      expect(reorderAccounts).not.toHaveBeenCalled()
+      expect(cardOrder()).toEqual(['現金', '銀行'])
+    })
+
+    it('S160-13 API 回 422 時回到原順序並顯示後端錯誤訊息', async () => {
+      reorderAccounts.mockReturnValue({
+        unwrap: () =>
+          Promise.reject({ status: 422, data: { detail: '帳戶清單已變更，請重新整理後再排序' } }),
+      })
+      render(<AccountsPage />)
+
+      fireEvent.click(screen.getByRole('button', { name: '調整順序' }))
+      fireEvent.click(screen.getByRole('button', { name: '上移 銀行' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+      })
+
+      expect(reorderAccounts).toHaveBeenCalledOnce()
+      expect(screen.getByRole('alert')).toHaveTextContent('帳戶清單已變更，請重新整理後再排序')
+      expect(cardOrder()).toEqual(['現金', '銀行'])
+    })
   })
 })
