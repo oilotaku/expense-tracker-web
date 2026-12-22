@@ -37,11 +37,16 @@ rules: [FE-012, CORE-078, CORE-079, CORE-080]
 - 紅燈：同一份 spec 對現行正式站（v1.6.0，`--network host`、`E2E_BASE_URL=http://localhost:3000`；API 全由 route mock 回應，不登入、不寫入）以 Chromium 跑，
   桌機 13 個失敗；S170-14（手機，行為本來就不變）通過。S170-06 第一次在舊版也通過（沒先確認打得進 120，Delete 後本來就是空的），補上「先顯示 120」的斷言後在舊版失敗。
 - 綠燈：Chromium 15/15；Firefox 15/15；WebKit 13 通過、2 略過（兩個 S170-07 貼上情境）。
+  收尾審查後補一個「按住 Shift 打運算子」情境（見下），最終 Chromium 16/16、Firefox 16/16、WebKit 14 通過、2 略過。
+- 收尾審查（`codex review --base main`，唯讀）：只有一項，指金額欄按住 Shift 的按鍵被忽略、打不出 `+` 與 `*`。核對後不成立
+  （金額欄只擋 Ctrl／Meta／Alt 與組字；擋 Shift 的是 `useRovingRadio` 的方向鍵），但確實沒有測試涵蓋 Shift 打法：
+  補元件測試（暫時改成擋 Shift 時該測試失敗，還原後通過）與 e2e（真的按 `Shift+Equal`、`Shift+Digit8`）。程式沒有改動，不寫 `fixed.md`。
+- 介面規範檢查（Vercel Web Interface Guidelines，對 `NumericKeypad`、`TransactionTypeRadio`、`useRovingRadio`、`Dialog`）：無違規。
 - WebKit 貼上限制：WebKit 不把貼上事件送到 `readOnly` 輸入框（最小頁面比對：一般輸入框貼得上，唯讀欄位 `beforepaste`／`paste` 都不觸發；Chromium、Firefox 會觸發）。
   記為已知限制（propose 變更紀錄、CHANGELOG 注意事項），spec 內兩個貼上情境以 `test.skip(browserName === 'webkit', …)` 略過。實機 Safari 未驗證。
 - 剪貼簿：測試用頁面上暫放的輸入框＋真的 Ctrl+C 複製，不需要剪貼簿權限；要在對話框打開前複製（對話框開著時焦點出不去）。
 - 全套驗證：lint、typecheck、build 綠。整套 vitest 第一次（接在 lint、typecheck 之後連跑，當時 load 約 4.4）有 70 個失敗，全在本版沒動到的資產頁元件測試，
-  當次輸出沒有留存、原因未確認；同一份原始碼立即重跑 69 檔 639 個全過（→ `ops` 記的高負載逾時）。`git diff --exit-code` 在提交後無差異。
+  當次輸出沒有留存、原因未確認；同一份原始碼立即重跑 69 檔 639 個全過，之後再跑一次也全過（→ `ops` 記的高負載逾時）。`git diff --exit-code` 在提交後無差異。
 
 ## 必讀檔（Just-in-time）
 

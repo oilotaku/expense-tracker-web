@@ -206,6 +206,19 @@ test.describe('桌機 1280（有滑鼠與實體鍵盤）', () => {
     await expect(amount(dialog)).toHaveValue('85')
   })
 
+  test('S170-03 主鍵盤區按住 Shift 打運算子：120、Shift+=、35、Shift+8、2 顯示成 120+35×2', async ({ page }) => {
+    await openTransactions(page, newWorld())
+    const dialog = await openCreate(page)
+
+    await page.keyboard.type('120')
+    await page.keyboard.press('Shift+Equal')
+    await page.keyboard.type('35')
+    await page.keyboard.press('Shift+Digit8')
+    await page.keyboard.type('2')
+    await expect(amount(dialog)).toHaveValue('120+35×2')
+    await expect(dialog.getByText('= 190')).toBeVisible()
+  })
+
   test('S170-05 金額空白按 Enter：顯示「請輸入金額」，沒有送出', async ({ page }) => {
     const world = newWorld()
     await openTransactions(page, world)

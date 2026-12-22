@@ -567,6 +567,17 @@ describe('NumericKeypad', () => {
       expect(amountInput()).toHaveValue('12')
     })
 
+    it('S170-03 按住 Shift 打出的 + 與 *（筆電鍵盤的 Shift+=、Shift+8）照樣是運算子', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('120')
+      expect(press('+', { shiftKey: true })).toBe(false)
+      type('35')
+      expect(press('*', { shiftKey: true })).toBe(false)
+      type('2')
+      expect(amountInput()).toHaveValue('120+35×2')
+    })
+
     it('S170-09 鍵盤與畫面數字鍵混用：鍵盤 12、點「數字 3」、鍵盤 4 → 1234', () => {
       stubFinePointer(true)
       render(<ControlledAmount />)
