@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 金額欄實體鍵盤與貼上：算式純函式、按鍵對應、提示與播報（前端共用元件）
-status: pending
+status: done
 parallel: false
 depends_on: []
 affected_files:
@@ -48,16 +48,16 @@ PIN 模式不動。
 
 以下指令皆在 repo 根目錄以容器執行（`FE` = `docker run --rm -v "$PWD/frontend:/app" -v etw-test-node-modules:/app/node_modules -w /app -e npm_config_cache=/tmp/npm-cache node:24.21.0-alpine sh -c`）：
 
-- [ ] `$FE "npm ci && npx vitest run src/utils/amountExpression.test.ts src/utils/implicitSubmit.test.ts src/hooks/useBreakpoint.test.ts src/components/common/NumericKeypad.test.tsx"` 全綠，測試名稱含情境編號：
+- [x] `$FE "npm ci && npx vitest run src/utils/amountExpression.test.ts src/utils/implicitSubmit.test.ts src/hooks/useBreakpoint.test.ts src/components/common/NumericKeypad.test.tsx"` 全綠，測試名稱含情境編號：
   S170-01（焦點在金額欄打 1、2、0 → `onChange` 最後收到 `120`、欄位顯示 120）、S170-02（12.5 再打 `.` 不變；Backspace → `12.`）、
   S170-03（`120+35*2` → 欄位 `120+35×2`、預覽 `= 190`、`onChange` 收到 `190`）、S170-04（有算式時 Enter → 欄位 `190`、外層表單沒有收到 submit；無算式時 Enter → 表單收到一次 submit；送出鈕停用時不送）、
   S170-06（Delete → 清空；Esc 的 keydown 沒有被 `preventDefault`）、S170-07（貼上 `NT$1,234.50` → `1234.5`；貼上 `abc` → 不變；`120+` 時貼上 `35` → `120+35`）、
   S170-08（字母、中文不變；Ctrl+A／Ctrl+C 的 keydown 沒有被 `preventDefault`）、S170-09（鍵盤 12 → 點「數字 3」→ 鍵盤 4 → `1234`）、
   S170-14（非 fine pointer：沒有提示、金額欄沒有 `aria-describedby`、仍是 `readOnly` 且 `inputMode="none"`）、
   S170-15（fine pointer：金額欄 accessible name「金額」、description「可直接用鍵盤輸入，Enter 儲存」；鍵盤打 12 後播報區文字為 `12`；畫面數字鍵 `tabIndex` 為 -1）
-- [ ] 既有 `NumericKeypad.test.tsx` 的 PIN 與金額測試不改斷言、全綠
-- [ ] `$FE "npm ci && npm run lint && npm run typecheck"` 全綠
-- [ ] `[ $(wc -l < frontend/src/components/common/NumericKeypad.tsx) -le 496 ]`
+- [x] 既有 `NumericKeypad.test.tsx` 的 PIN 與金額測試不改斷言、全綠
+- [x] `$FE "npm ci && npm run lint && npm run typecheck"` 全綠
+- [x] `[ $(wc -l < frontend/src/components/common/NumericKeypad.tsx) -le 496 ]`
 
 ## 必讀檔（Just-in-time）
 

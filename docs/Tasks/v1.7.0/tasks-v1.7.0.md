@@ -1,14 +1,14 @@
 # Tasks v1.7.0
 
-> 狀態：進行中（已完成 0/3）　盲點掃描：見 §盲點
+> 狀態：進行中（已完成 1/3）　盲點掃描：見 §盲點
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 金額欄實體鍵盤與貼上：算式純函式、按鍵對應、提示與播報（前端共用元件） | pending | — | — | `frontend/src/utils/amountExpression.ts`、`frontend/src/utils/implicitSubmit.ts`、`frontend/src/components/common/NumericKeypad.tsx`、`frontend/src/hooks/useBreakpoint.ts` … | claude（主 session） |
-| 002 | 交易表單鍵盤流程：開啟焦點、連續記帳焦點、收支類型與分類方向鍵（前端） | pending | — | 001 | `frontend/src/hooks/useRovingRadio.ts`、`frontend/src/components/common/Dialog.tsx`、`frontend/src/components/transactions/TransactionFormDialog.tsx` … | claude（主 session） |
+| 001 | 金額欄實體鍵盤與貼上：算式純函式、按鍵對應、提示與播報（前端共用元件） | done | — | — | `frontend/src/utils/amountExpression.ts`、`frontend/src/utils/implicitSubmit.ts`、`frontend/src/components/common/NumericKeypad.tsx`、`frontend/src/hooks/useBreakpoint.ts` … | claude（主 session） |
+| 002 | 交易表單鍵盤流程：開啟焦點、連續記帳焦點、收支類型與分類方向鍵（前端） | in_progress | — | 001 | `frontend/src/hooks/useRovingRadio.ts`、`frontend/src/components/common/Dialog.tsx`、`frontend/src/components/transactions/TransactionFormDialog.tsx` … | claude（主 session） |
 | 003 | 鍵盤輸入 e2e（route mock，不碰 DB）、CHANGELOG 與版號 | pending | — | 002 | `frontend/e2e/keyboard-amount.spec.ts`、`CHANGELOG.md`、`frontend/package.json`、`frontend/package-lock.json` | claude（主 session） |
 
-- [ ] task-001
+- [x] task-001
 - [ ] task-002
 - [ ] task-003
 

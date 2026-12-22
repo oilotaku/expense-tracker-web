@@ -371,4 +371,279 @@ describe('NumericKeypad', () => {
       expect(screen.queryByRole('button', { name: '等於' })).not.toBeInTheDocument()
     })
   })
+
+  // v1.7.0：金額欄維持 readOnly，由元件接實體鍵盤與貼上（規則與畫面數字鍵相同）。
+  describe('mode="amount" 實體鍵盤與貼上', () => {
+    // 只讓「有滑鼠或觸控板」的查詢成立，其餘（reduced-motion 等）維持 false。
+    function stubFinePointer(fine: boolean): void {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((media: string) => ({
+          matches: media.includes('pointer: fine') ? fine : false,
+          media,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        })),
+      )
+    }
+
+    function amountInput(): HTMLElement {
+      return screen.getByLabelText('金額')
+    }
+
+    /** 回傳 false 表示 keydown 被元件 preventDefault。 */
+    function press(key: string, init: Record<string, unknown> = {}, target: HTMLElement = amountInput()): boolean {
+      return fireEvent.keyDown(target, { key, ...init })
+    }
+
+    function type(keys: string): void {
+      for (const key of keys) press(key)
+    }
+
+    function paste(text: string): void {
+      fireEvent.paste(amountInput(), { clipboardData: { getData: () => text } })
+    }
+
+    function renderInForm(submitDisabled = false): { onSubmit: ReturnType<typeof vi.fn>; onValue: ReturnType<typeof vi.fn> } {
+      const onSubmit = vi.fn()
+      const onValue = vi.fn()
+      render(
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSubmit()
+          }}
+        >
+          <ControlledAmount onValue={onValue} />
+          <button type="submit" disabled={submitDisabled}>
+            儲存
+          </button>
+        </form>,
+      )
+      return { onSubmit, onValue }
+    }
+
+    it('S170-01 焦點在金額欄打 1、2、0：欄位顯示 120、onChange 收到 120', () => {
+      stubFinePointer(true)
+      const onValue = vi.fn()
+      render(<ControlledAmount onValue={onValue} />)
+      type('120')
+      expect(amountInput()).toHaveValue('120')
+      expect(onValue).toHaveBeenLastCalledWith('120')
+    })
+
+    it('S170-01 數字鍵被元件接手（preventDefault）', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      expect(press('1')).toBe(false)
+    })
+
+    it('S170-02 12.5 再打小數點不變；Backspace 刪掉最後一位', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('12.5')
+      press('.')
+      expect(amountInput()).toHaveValue('12.5')
+      press('Backspace')
+      expect(amountInput()).toHaveValue('12.')
+    })
+
+    it('S170-03 打 120+35*2：欄位顯示 120+35×2、預覽 = 190、onChange 收到 190', () => {
+      stubFinePointer(true)
+      const onValue = vi.fn()
+      render(<ControlledAmount onValue={onValue} />)
+      type('120+35*2')
+      expect(amountInput()).toHaveValue('120+35×2')
+      expect(screen.getByText('= 190')).toBeInTheDocument()
+      expect(onValue).toHaveBeenLastCalledWith('190')
+    })
+
+    it('S170-03 - / x 對應 − ÷ ×，= 把算式收斂成結果', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('100-10/2x3')
+      expect(amountInput()).toHaveValue('100−10÷2×3')
+      press('=')
+      expect(amountInput()).toHaveValue('85')
+    })
+
+    it('S170-04 有算式時 Enter 先收斂成結果、不送出；再按一次才送出', () => {
+      stubFinePointer(true)
+      const { onSubmit } = renderInForm()
+      type('120+35*2')
+      expect(press('Enter')).toBe(false)
+      expect(amountInput()).toHaveValue('190')
+      expect(onSubmit).not.toHaveBeenCalled()
+      press('Enter')
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('S170-04 沒有算式時 Enter 直接送出一次', () => {
+      stubFinePointer(true)
+      const { onSubmit } = renderInForm()
+      type('120')
+      expect(press('Enter')).toBe(false)
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('S170-04 送出鈕停用中（儲存中）按 Enter 不重複送出', () => {
+      stubFinePointer(true)
+      const { onSubmit } = renderInForm(true)
+      type('120')
+      press('Enter')
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it('S170-04 算式算不出正數（除以 0）時 Enter 照樣送出，交給表單驗證', () => {
+      stubFinePointer(true)
+      const { onSubmit, onValue } = renderInForm()
+      type('120/0')
+      press('Enter')
+      expect(amountInput()).toHaveValue('120÷0')
+      expect(onValue).toHaveBeenLastCalledWith('')
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('S170-04 焦點在畫面數字鍵上按 Enter：交給瀏覽器按那顆鍵，不收斂、不送出', () => {
+      stubFinePointer(true)
+      const { onSubmit } = renderInForm()
+      type('1+2')
+      expect(press('Enter', {}, screen.getByRole('button', { name: '數字 3' }))).toBe(true)
+      expect(amountInput()).toHaveValue('1+2')
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it('S170-06 Delete 清空；Esc 不被攔下（對話框照舊關閉）', () => {
+      stubFinePointer(true)
+      const onValue = vi.fn()
+      render(<ControlledAmount onValue={onValue} />)
+      type('120')
+      press('Delete')
+      expect(amountInput()).toHaveValue('')
+      expect(onValue).toHaveBeenLastCalledWith('')
+      expect(press('Escape')).toBe(true)
+    })
+
+    it('S170-07 貼上 NT$1,234.50 變成 1234.5；貼上 abc 欄位不變', () => {
+      stubFinePointer(true)
+      const onValue = vi.fn()
+      render(<ControlledAmount onValue={onValue} />)
+      paste('NT$1,234.50')
+      expect(amountInput()).toHaveValue('1234.5')
+      expect(onValue).toHaveBeenLastCalledWith('1234.5')
+      paste('abc')
+      expect(amountInput()).toHaveValue('1234.5')
+    })
+
+    it('S170-07 欄位結尾是運算子時貼上的內容接在後面', () => {
+      stubFinePointer(true)
+      const onValue = vi.fn()
+      render(<ControlledAmount onValue={onValue} />)
+      type('120+')
+      paste('35')
+      expect(amountInput()).toHaveValue('120+35')
+      expect(onValue).toHaveBeenLastCalledWith('155')
+    })
+
+    it('S170-08 字母、中文不會進欄位，也不攔下', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('12')
+      expect(press('a')).toBe(true)
+      expect(press('中')).toBe(true)
+      expect(amountInput()).toHaveValue('12')
+    })
+
+    it('S170-08 按住 Ctrl／Meta／Alt 或輸入法組字中的按鍵不處理（Ctrl+A、Ctrl+C 交給瀏覽器）', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('12')
+      expect(press('a', { ctrlKey: true })).toBe(true)
+      expect(press('c', { ctrlKey: true })).toBe(true)
+      expect(press('1', { ctrlKey: true })).toBe(true)
+      expect(press('1', { metaKey: true })).toBe(true)
+      expect(press('1', { altKey: true })).toBe(true)
+      expect(press('1', { isComposing: true })).toBe(true)
+      expect(amountInput()).toHaveValue('12')
+    })
+
+    it('S170-09 鍵盤與畫面數字鍵混用：鍵盤 12、點「數字 3」、鍵盤 4 → 1234', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      type('12')
+      fireEvent.click(screen.getByRole('button', { name: '數字 3' }))
+      type('4')
+      expect(amountInput()).toHaveValue('1234')
+    })
+
+    it('S170-09 焦點在畫面數字鍵上時打數字一樣有效', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      press('5', {}, screen.getByRole('button', { name: '數字 3' }))
+      expect(amountInput()).toHaveValue('5')
+    })
+
+    it('disabled 時按鍵與貼上都不處理', () => {
+      stubFinePointer(true)
+      render(<NumericKeypad mode="amount" value="12" onChange={vi.fn()} disabled />)
+      expect(press('3')).toBe(true)
+      paste('99')
+      expect(amountInput()).toHaveValue('12')
+    })
+
+    it('S170-14 觸控裝置：沒有鍵盤提示、金額欄沒有說明，仍是 readOnly + inputMode="none"', () => {
+      stubFinePointer(false)
+      render(<ControlledAmount />)
+      expect(screen.queryByText('可直接用鍵盤輸入，Enter 儲存')).not.toBeInTheDocument()
+      expect(amountInput()).not.toHaveAttribute('aria-describedby')
+      expect(amountInput()).toHaveAttribute('readonly')
+      expect(amountInput()).toHaveAttribute('inputmode', 'none')
+    })
+
+    it('S170-15 有滑鼠或觸控板：金額欄名稱「金額」、說明「可直接用鍵盤輸入，Enter 儲存」', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      expect(amountInput()).toHaveAccessibleName('金額')
+      expect(amountInput()).toHaveAccessibleDescription('可直接用鍵盤輸入，Enter 儲存')
+      expect(screen.getByText('可直接用鍵盤輸入，Enter 儲存')).toBeVisible()
+    })
+
+    it('S170-15 鍵盤或貼上改動後播報目前的金額；清空時播報「金額已清空」；點畫面數字鍵不播報', () => {
+      stubFinePointer(true)
+      render(<ControlledAmount />)
+      const status = screen.getByRole('status')
+      expect(status).toHaveTextContent('')
+      type('12')
+      expect(status).toHaveTextContent('12')
+      fireEvent.click(screen.getByRole('button', { name: '數字 3' }))
+      expect(status).toHaveTextContent(/^12$/)
+      paste('500')
+      expect(status).toHaveTextContent('500')
+      press('Delete')
+      expect(status).toHaveTextContent('金額已清空')
+    })
+
+    it('S170-15 畫面數字鍵不佔 Tab 停駐點（數字、小數點、運算子、刪除、=），「完成」鍵仍可 Tab 到', () => {
+      stubFinePointer(false)
+      render(<ControlledAmount onComplete={vi.fn()} />)
+      type('1+2')
+      for (const name of ['數字 1', '數字 0', '小數點', '加', '減', '乘', '除', '刪除', '等於']) {
+        expect(screen.getByRole('button', { name })).toHaveAttribute('tabindex', '-1')
+      }
+      expect(screen.getByRole('button', { name: '完成' })).not.toHaveAttribute('tabindex', '-1')
+    })
+
+    it('inputRef 拿得到金額欄（給表單聚焦用）', () => {
+      stubFinePointer(true)
+      const ref = { current: null as HTMLInputElement | null }
+      render(<NumericKeypad mode="amount" value="" onChange={vi.fn()} inputRef={ref} />)
+      expect(ref.current).toBe(amountInput())
+    })
+
+    it('PIN 模式的數字鍵仍可 Tab 到（本版不動）', () => {
+      stubFinePointer(true)
+      render(<ControlledPin />)
+      expect(screen.getByRole('button', { name: '數字 1' })).not.toHaveAttribute('tabindex', '-1')
+    })
+  })
 })

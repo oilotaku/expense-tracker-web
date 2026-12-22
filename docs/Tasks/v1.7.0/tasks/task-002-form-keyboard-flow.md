@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 交易表單鍵盤流程：開啟焦點、連續記帳焦點、收支類型與分類方向鍵（前端）
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-001]
 affected_files:
