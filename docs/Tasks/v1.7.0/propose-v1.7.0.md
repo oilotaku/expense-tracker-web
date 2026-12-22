@@ -123,6 +123,12 @@
   不去掉的話要先按三次 Backspace 才刪得到個位數。屬於 S170-13 的實作邊界，不新增 In Scope 條目；
   受影響 task：task-002（已完成，補測試與修正，見 `fixed.md` §1）。不改金額直接儲存時送出的值由 `500.00` 變成 `500`，數值相同。
 
+- **2026-12-22（task-003 跑 e2e 時發現；agent 補）**：S170-07（貼上）在 WebKit（Safari 系列）不成立，記為已知限制，不改做法。
+  依據：以 Playwright 1.62.1 的 WebKit 做最小頁面比對，同一份剪貼簿貼到一般輸入框有內容，貼到 `readOnly` 輸入框時
+  `beforepaste`／`paste` 都不觸發（Chromium、Firefox 都會觸發）。金額欄維持唯讀是本版「做法」的前提，
+  要讓 WebKit 也能貼上得改成可編輯欄位或改走剪貼簿讀取 API（會跳權限提示），不在本版範圍。實機 Safari 未驗證。
+  e2e 的兩個貼上情境在 WebKit 略過；`CHANGELOG.md` 的注意事項已註明。
+
 ## 參照
 
 - `docs/Tasks/v1.1.0/design-spec.md` §5（客製化數字鍵盤：金額欄 `readOnly` + `inputMode="none"` 的理由）

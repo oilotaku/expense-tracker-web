@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 鍵盤輸入 e2e（route mock，不碰 DB）、CHANGELOG 與版號
-status: in_progress
+status: done
 parallel: false
 depends_on: [task-002]
 affected_files:
@@ -23,11 +23,25 @@ rules: [FE-012, CORE-078, CORE-079, CORE-080]
 
 ## Acceptance
 
-- [ ] 以本分支 build 起站（照 `docker/frontend/Dockerfile` 的 standalone 作法，build 帶 `NEXT_PUBLIC_API_URL=/api/v1`；next 容器與 Playwright 容器掛同一個臨時 docker 網路，不開宿主機 port），
+- [x] 以本分支 build 起站（照 `docker/frontend/Dockerfile` 的 standalone 作法，build 帶 `NEXT_PUBLIC_API_URL=/api/v1`；next 容器與 Playwright 容器掛同一個臨時 docker 網路，不開宿主機 port），
   `mcr.microsoft.com/playwright:v1.62.1-noble` 內 `E2E_BASE_URL=http://<next 容器>:3999 npx playwright test e2e/keyboard-amount.spec.ts --reporter=list` 全綠，
   測試名稱含 S170-01、S170-02、S170-03、S170-04、S170-05、S170-06、S170-07、S170-09、S170-10、S170-11、S170-12、S170-13、S170-14；另以 `--browser=firefox`、`--browser=webkit` 各跑一次並記錄結果
-- [ ] `grep -q '"version": "1.7.0"' frontend/package.json && grep -q '## \[v1.7.0\]' CHANGELOG.md`
-- [ ] `FE`（同 task-001）`"npm ci && npm run lint && npm run typecheck && npm run test -- --run && npm run build"` 全綠；`git diff --exit-code` 無差異
+- [x] `grep -q '"version": "1.7.0"' frontend/package.json && grep -q '## \[v1.7.0\]' CHANGELOG.md`
+- [x] `FE`（同 task-001）`"npm ci && npm run lint && npm run typecheck && npm run test -- --run && npm run build"` 全綠；`git diff --exit-code` 無差異
+
+## 實作備註
+
+- 起站：`docker network create etw-v170-e2e`；`node:24-alpine` 容器 `etw-v170-next` 掛 `frontend/`（`.next` 用匿名 volume，不寫回工作區），
+  build 帶 `NEXT_PUBLIC_API_URL=/api/v1`、`APP_ENV=development`，standalone＋static＋public 複製到容器內 `/tmp/site` 後 `PORT=3999 node server.js`。
+  Playwright 容器掛同一網路（`frontend/` 唯讀掛入），`E2E_BASE_URL=http://etw-v170-next:3999`。跑完容器與網路都已移除，沒有開宿主機 port。
+- 紅燈：同一份 spec 對現行正式站（v1.6.0，`--network host`、`E2E_BASE_URL=http://localhost:3000`；API 全由 route mock 回應，不登入、不寫入）以 Chromium 跑，
+  桌機 13 個失敗；S170-14（手機，行為本來就不變）通過。S170-06 第一次在舊版也通過（沒先確認打得進 120，Delete 後本來就是空的），補上「先顯示 120」的斷言後在舊版失敗。
+- 綠燈：Chromium 15/15；Firefox 15/15；WebKit 13 通過、2 略過（兩個 S170-07 貼上情境）。
+- WebKit 貼上限制：WebKit 不把貼上事件送到 `readOnly` 輸入框（最小頁面比對：一般輸入框貼得上，唯讀欄位 `beforepaste`／`paste` 都不觸發；Chromium、Firefox 會觸發）。
+  記為已知限制（propose 變更紀錄、CHANGELOG 注意事項），spec 內兩個貼上情境以 `test.skip(browserName === 'webkit', …)` 略過。實機 Safari 未驗證。
+- 剪貼簿：測試用頁面上暫放的輸入框＋真的 Ctrl+C 複製，不需要剪貼簿權限；要在對話框打開前複製（對話框開著時焦點出不去）。
+- 全套驗證：lint、typecheck、build 綠。整套 vitest 第一次（接在 lint、typecheck 之後連跑，當時 load 約 4.4）有 70 個失敗，全在本版沒動到的資產頁元件測試，
+  當次輸出沒有留存、原因未確認；同一份原始碼立即重跑 69 檔 639 個全過（→ `ops` 記的高負載逾時）。`git diff --exit-code` 在提交後無差異。
 
 ## 必讀檔（Just-in-time）
 
