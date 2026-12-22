@@ -5,7 +5,7 @@
 ## §1 — S170-13 的測試資料用「500」，實際 API 回傳「500.00」，情境在真實資料下不成立
 
 - **time**: 2026-12-22T09:38:00+08:00
-- **commit**: `pending`
+- **commit**: `b389913`
 - **files**: `frontend/src/utils/amountExpression.ts`、`frontend/src/components/transactions/TransactionFormDialog.tsx`、`frontend/src/components/transactions/TransactionFormDialog.test.tsx`、`frontend/src/components/TransactionList.test.tsx`
 - **問題**: task-002 的 S170-13 測試以金額 `500` 開啟編輯表單，Backspace 再打 5 得到 `505`，通過。寫 e2e 時對照交易清單的實際資料才發現 API 金額固定兩位小數（`500.00`），
   編輯表單原樣預帶，金額欄只能從尾端刪，真實操作會得到 `500.05`。
