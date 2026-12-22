@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: 鍵盤輸入 e2e（route mock，不碰 DB）、CHANGELOG 與版號
-status: pending
+status: in_progress
 parallel: false
 depends_on: [task-002]
 affected_files:

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog } from './Dialog'
@@ -164,5 +164,32 @@ describe('Dialog', () => {
     const panel = screen.getByRole('dialog')
     expect(panel.getAttribute('data-motion-initial')).toBe('animate')
     expect(panel.getAttribute('data-motion-transition-type')).toBe('spring')
+  })
+
+  // v1.7.0：呼叫端可以指定開啟時要聚焦的元素（記帳表單在電腦上直接聚焦金額欄）。
+  describe('initialFocusRef', () => {
+    function FocusHarness({ withRef }: { withRef: boolean }): ReactNode {
+      const ref = useRef<HTMLInputElement>(null)
+      return (
+        <Dialog open onOpenChange={() => {}} title="新增交易" initialFocusRef={withRef ? ref : undefined}>
+          <button type="button">第一顆</button>
+          <input ref={ref} aria-label="金額" readOnly />
+        </Dialog>
+      )
+    }
+
+    it('S170-01 有給 initialFocusRef：開啟時焦點在指定的元素', async () => {
+      render(<FocusHarness withRef />)
+      await waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByLabelText('金額'))
+      })
+    })
+
+    it('S170-14 沒給 initialFocusRef：維持原本的開啟焦點（第一個可聚焦的控制項）', async () => {
+      render(<FocusHarness withRef={false} />)
+      await waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: '第一顆' }))
+      })
+    })
   })
 })

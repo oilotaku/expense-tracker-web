@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { DateField } from '@/components/common/DateField'
 import { Dialog } from '@/components/common/Dialog'
 import { NumericKeypad } from '@/components/common/NumericKeypad'
-import { useBreakpoint } from '@/hooks/useBreakpoint'
+import { useBreakpoint, useFinePointer } from '@/hooks/useBreakpoint'
+import { useRovingRadio } from '@/hooks/useRovingRadio'
 import { useToast } from '@/hooks/useToast'
 import {
   useListAccountOptionsQuery,
@@ -19,6 +20,7 @@ import {
   type RecurringFieldsetValue,
   type RecurringIntervalUnit,
 } from './RecurringFieldset'
+import { TransactionTypeRadio } from './TransactionTypeRadio'
 import { todayYmd } from '@/utils/calendar'
 import { formatMoney } from '@/utils/format'
 
@@ -336,6 +338,15 @@ export function TransactionFormDialog({
   }, [orderedCategories, showAllCategories, selectedCategoryUid])
   const hiddenCategoryCount = orderedCategories.length - visibleCategories.length
 
+  // 鍵盤流程（v1.7.0）：電腦上新增交易開啟時直接聚焦金額欄；分類只佔一個 Tab 停駐點、用方向鍵選。
+  const finePointer = useFinePointer()
+  const amountInputRef = useRef<HTMLInputElement>(null)
+  const categoryRoving = useRovingRadio({
+    values: visibleCategories.map((category) => category.category_uid),
+    selected: selectedCategoryUid,
+    onSelect: (uid) => setValue('categoryUid', uid, { shouldDirty: true }),
+  })
+
   // 對話框每次開啟時重置表單：create 模式回到空白預設值、edit 模式預帶 initialValues。
   useEffect(() => {
     if (!open) return
@@ -454,6 +465,7 @@ export function TransactionFormDialog({
           recurring: defaultRecurringValue(),
         })
         setShowAllCategories(false)
+        if (finePointer) amountInputRef.current?.focus()
       } else {
         onOpenChange(false)
       }
@@ -475,35 +487,17 @@ export function TransactionFormDialog({
   if (mode === 'edit' && initialValues?.transaction_type === 'trade') return null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={mode === 'edit' ? '編輯交易' : '新增交易'}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={mode === 'edit' ? '編輯交易' : '新增交易'}
+      initialFocusRef={mode === 'create' && finePointer ? amountInputRef : undefined}
+    >
       <form onSubmit={handleSaveAndClose} noValidate className="flex flex-col gap-4">
         <Controller
           control={control}
           name="transactionType"
-          render={({ field }) => (
-            <div role="radiogroup" aria-label="收支類型" className="grid grid-cols-3 gap-2">
-              {(['expense', 'income', 'transfer'] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={field.value === type}
-                  onClick={() => field.onChange(type)}
-                  className={`min-h-[44px] rounded-md border px-3 text-sm font-medium transition-colors ${
-                    field.value === type
-                      ? type === 'income'
-                        ? 'border-income-500 bg-income-100 text-income-700'
-                        : type === 'expense'
-                          ? 'border-expense-500 bg-expense-100 text-expense-700'
-                          : 'border-primary-500 bg-primary-100 text-primary-700'
-                      : 'border-border text-text-secondary'
-                  }`}
-                >
-                  {type === 'income' ? '收入' : type === 'expense' ? '支出' : '轉帳'}
-                </button>
-              ))}
-            </div>
-          )}
+          render={({ field }) => <TransactionTypeRadio value={field.value} onChange={field.onChange} />}
         />
         {errors.transactionType && (
           <p role="alert" className="text-sm text-danger-500">
@@ -533,7 +527,7 @@ export function TransactionFormDialog({
             control={control}
             name="amount"
             render={({ field }) => (
-              <NumericKeypad mode="amount" value={field.value} onChange={field.onChange} />
+              <NumericKeypad mode="amount" value={field.value} onChange={field.onChange} inputRef={amountInputRef} />
             )}
           />
           {errors.amount && (
@@ -552,7 +546,7 @@ export function TransactionFormDialog({
                 <span className="text-sm text-text-secondary">
                   分類{field.value === '' && <span className="text-text-secondary/70">（未選會記為「其他」）</span>}
                 </span>
-                <div role="radiogroup" aria-label="分類" className="flex flex-wrap gap-2">
+                <div role="radiogroup" aria-label="分類" className="flex flex-wrap gap-2" onKeyDown={categoryRoving.onKeyDown}>
                   {visibleCategories.map((category) => {
                     const selected = field.value === category.category_uid
                     return (
@@ -562,6 +556,7 @@ export function TransactionFormDialog({
                         role="radio"
                         aria-checked={selected}
                         onClick={() => field.onChange(selected ? '' : category.category_uid)}
+                        {...categoryRoving.itemProps(category.category_uid)}
                         className={`min-h-[40px] rounded-full border px-4 text-sm font-medium transition-colors ${
                           selected
                             ? 'border-primary-500 bg-primary-100 text-primary-700'

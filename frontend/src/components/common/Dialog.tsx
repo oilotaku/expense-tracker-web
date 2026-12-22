@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import * as RadixDialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
@@ -12,6 +12,8 @@ export interface DialogProps {
   description?: string
   children?: ReactNode
   className?: string
+  /** 開啟時要聚焦的元素；沒給（或 ref 還沒有元素）時維持預設：聚焦第一個可聚焦的控制項。 */
+  initialFocusRef?: RefObject<HTMLElement | null>
 }
 
 const OVERLAY_TRANSITION = { duration: 0.2, ease: 'easeOut' } as const
@@ -32,8 +34,23 @@ function handleEscapeKeyDown(event: KeyboardEvent): void {
   if (target instanceof Element && target.closest('[data-dialog-esc-guard]')) event.preventDefault()
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, className }: DialogProps): ReactNode {
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  className,
+  initialFocusRef,
+}: DialogProps): ReactNode {
   const reducedMotion = useReducedMotion()
+
+  function handleOpenAutoFocus(event: Event): void {
+    const target = initialFocusRef?.current
+    if (!target) return
+    event.preventDefault()
+    target.focus()
+  }
 
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -50,7 +67,12 @@ export function Dialog({ open, onOpenChange, title, description, children, class
               />
             </RadixDialog.Overlay>
             <div className="fixed inset-0 z-50 flex flex-col items-stretch justify-end md:items-center md:justify-center md:p-4 short:p-0">
-              <RadixDialog.Content asChild forceMount onEscapeKeyDown={handleEscapeKeyDown}>
+              <RadixDialog.Content
+                asChild
+                forceMount
+                onEscapeKeyDown={handleEscapeKeyDown}
+                onOpenAutoFocus={handleOpenAutoFocus}
+              >
                 <motion.div
                   // 行動端 BottomSheet 貼齊螢幕底，底部 padding 多加 safe-area 避開 iPhone Home 橫條。
                   // 面板本身不捲動：標題固定，只有下方內容區捲（見下），內容裡的 sticky 元素才能乾淨地

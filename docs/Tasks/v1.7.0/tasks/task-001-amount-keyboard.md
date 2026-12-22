@@ -66,3 +66,9 @@ PIN 模式不動。
 - rules/10-frontend/06-rwd.md
 - docs/Tasks/v1.7.0/propose-v1.7.0.md
 - docs/Tasks/v1.1.0/design-spec.md §5
+
+## 實作備註
+
+- 紅燈：新測試 22 個失敗（`NumericKeypad` 鍵盤／貼上／提示／播報／Tab 停駐點、`useFinePointer`），`amountExpression.test.ts`、`implicitSubmit.test.ts` 因模組不存在無法載入；既有 37 個通過。
+- 綠燈：四個測試檔 83 個全過；lint、typecheck 乾淨；`NumericKeypad.tsx` 496 行（改動前 496）。
+- `inputRef` 不能寫成 `ref={props.inputRef}`：`react-hooks/refs` 會把整個 `props` 當成 ref，連 `props.mode` 都報錯；改在解構時取出（PIN 模式的 props 標 `inputRef?: never`）。
