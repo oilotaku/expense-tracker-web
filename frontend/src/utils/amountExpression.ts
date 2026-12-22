@@ -159,3 +159,11 @@ export function pasteIntoAmountExpression(expr: string, text: string): string | 
   const last = expr[expr.length - 1] ?? ''
   return isOperator(last) ? expr + pasted : pasted
 }
+
+/**
+ * 去掉金額小數尾端的 0 與多餘的小數點（`500.00` → `500`、`12.50` → `12.5`）。編輯交易預帶 API 的兩位小數金額時用：
+ * 金額欄只能從尾端刪，不去掉的話按 Backspace 會先刪到小數位。整數或不是純數字的內容原樣回傳。
+ */
+export function trimAmountZeros(amount: string): string {
+  return /^\d+\.\d*$/.test(amount) ? amount.replace(/\.?0*$/, '') : amount
+}

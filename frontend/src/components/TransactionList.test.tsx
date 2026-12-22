@@ -390,7 +390,8 @@ describe('TransactionList', () => {
     expect(dialog.getByLabelText('帳戶')).toHaveValue('a1')
     // 分類 2026-09-29 起改為常駐按鈕（radio），不再是下拉選單
     expect(dialog.getByRole('radio', { name: '餐飲' })).toHaveAttribute('aria-checked', 'true')
-    expect(dialog.getByLabelText('金額')).toHaveValue('120.50')
+    // v1.7.0（S170-13）：預帶金額去掉小數尾端的 0（API 回傳 120.50），與金額欄算式結果同一套格式
+    expect(dialog.getByLabelText('金額')).toHaveValue('120.5')
   })
 
   it('編輯送出後呼叫 updateTransaction mutation', async () => {

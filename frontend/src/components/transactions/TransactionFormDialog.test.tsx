@@ -518,10 +518,11 @@ describe('TransactionFormDialog 鍵盤流程', () => {
     for (const key of keys) await press(amountInput(), key)
   }
 
+  // 金額照 API 實際回傳的格式（兩位小數）
   const EXPENSE_500 = {
     transaction_type: 'expense' as const,
     transaction_date: '2026-12-04T00:00:00+08:00',
-    amount: '500',
+    amount: '500.00',
     category_uid: 'c1',
     description: '午餐',
     account_uid: 'a1',
@@ -618,7 +619,7 @@ describe('TransactionFormDialog 鍵盤流程', () => {
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: '支出' }))
   })
 
-  it('S170-13 編輯交易：金額預帶 500、開啟時焦點不在金額欄；Backspace 再打 5 變成 505', async () => {
+  it('S170-13 編輯交易（API 金額 500.00）：金額預帶 500、開啟時焦點不在金額欄；Backspace 再打 5 變成 505', async () => {
     stubDevice(true)
     render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_500} onSubmit={vi.fn()} />)
     await waitFor(() => {
@@ -629,6 +630,16 @@ describe('TransactionFormDialog 鍵盤流程', () => {
     await press(amountInput(), 'Backspace')
     await press(amountInput(), '5')
     expect(amountInput()).toHaveValue('505')
+  })
+
+  it('S170-13 編輯交易不改金額直接儲存：送出的金額是去掉尾端 0 的 500', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_500} onSubmit={onSubmit} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '500' })
   })
 
   it('S170-14 觸控裝置：開啟時焦點不在金額欄；「儲存並再記一筆」後焦點也不移到金額欄', async () => {

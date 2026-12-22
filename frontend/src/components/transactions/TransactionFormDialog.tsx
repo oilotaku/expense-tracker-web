@@ -21,6 +21,7 @@ import {
   type RecurringIntervalUnit,
 } from './RecurringFieldset'
 import { TransactionTypeRadio } from './TransactionTypeRadio'
+import { trimAmountZeros } from '@/utils/amountExpression'
 import { todayYmd } from '@/utils/calendar'
 import { formatMoney } from '@/utils/format'
 
@@ -359,7 +360,7 @@ export function TransactionFormDialog({
           ...defaultFormInput(),
           transactionType: 'transfer',
           transactionDate: extractDateInput(initialValues.transaction_date),
-          amount: initialValues.amount,
+          amount: trimAmountZeros(initialValues.amount),
           description: initialValues.description,
           accountUid: initialValues.from_account_uid,
           toAccountUid: initialValues.to_account_uid,
@@ -370,7 +371,7 @@ export function TransactionFormDialog({
       reset({
         transactionType: initialValues.transaction_type,
         transactionDate: extractDateInput(initialValues.transaction_date),
-        amount: initialValues.amount,
+        amount: trimAmountZeros(initialValues.amount),
         categoryUid: initialValues.category_uid,
         description: initialValues.description,
         accountUid: initialValues.account_uid,

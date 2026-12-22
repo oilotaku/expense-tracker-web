@@ -6,6 +6,7 @@ import {
   hasOperator,
   keyToAmountAction,
   pasteIntoAmountExpression,
+  trimAmountZeros,
 } from './amountExpression'
 
 const digit = (d: string): AmountAction => ({ kind: 'digit', digit: d })
@@ -138,6 +139,22 @@ describe('amountExpression', () => {
       expect(pasteIntoAmountExpression('120+', '1,234.50')).toBe('120+1234.5')
       expect(pasteIntoAmountExpression('500', '1234')).toBe('1234')
       expect(pasteIntoAmountExpression('120+35', '7')).toBe('7')
+    })
+  })
+
+  describe('trimAmountZeros（編輯交易預帶金額用）', () => {
+    it('S170-13 去掉小數尾端的 0 與多餘的小數點：500.00 → 500、12.50 → 12.5', () => {
+      expect(trimAmountZeros('500.00')).toBe('500')
+      expect(trimAmountZeros('12.50')).toBe('12.5')
+      expect(trimAmountZeros('0.50')).toBe('0.5')
+      expect(trimAmountZeros('7.')).toBe('7')
+    })
+
+    it('整數與不是純數字的內容原樣回傳', () => {
+      expect(trimAmountZeros('3000')).toBe('3000')
+      expect(trimAmountZeros('100')).toBe('100')
+      expect(trimAmountZeros('')).toBe('')
+      expect(trimAmountZeros('120+35')).toBe('120+35')
     })
   })
 })
