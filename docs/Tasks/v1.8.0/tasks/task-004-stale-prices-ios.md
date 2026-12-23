@@ -1,7 +1,7 @@
 ---
 id: task-004
 title: iOS 先顯示舊價、背景更新（手機直抓與伺服器兩種報價來源），版號 1.5.0
-status: pending
+status: done
 parallel: true
 depends_on: []
 affected_files:

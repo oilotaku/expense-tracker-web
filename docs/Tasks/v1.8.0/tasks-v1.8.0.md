@@ -1,18 +1,18 @@
 # Tasks v1.8.0
 
-> 狀態：進行中（已完成 0/4）　盲點掃描：見 §盲點
+> 狀態：實作完成（task 4/4；iOS 畫面 S180-16、17、21 待實機走查）　盲點掃描：見 §盲點
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
-| 001 | 上次成功報價存資料庫、淨資產先回舊值並背景查價、ADR-0012（後端） | pending | 與 002 並行 | — | `backend/app/models/price_quote.py`、`backend/app/services/pricing_service.py`、`backend/app/services/net_worth_service.py`、`backend/app/schemas/net_worth.py` … | — |
-| 002 | 網頁含舊價時自動重查與提示（總覽淨資產卡、資產頁） | pending | 與 001 並行 | — | `frontend/src/hooks/useNetWorthAutoRefresh.ts`、`frontend/src/components/dashboard/NetWorthCard.tsx`、`frontend/src/app/assets/page.tsx` … | — |
-| 004 | iOS 先顯示舊價、背景更新（手機直抓與伺服器兩種報價來源），版號 1.5.0 | pending | 與 001、002 並行 | — | `ios/ExpenseTracker/Core/Logic/QuoteFreshness.swift`、`ios/ExpenseTracker/Core/QuoteService.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | — |
-| 003 | e2e（route mock，不碰 DB）、CHANGELOG | pending | — | 001、002、004 | `frontend/e2e/net-worth-stale.spec.ts`、`CHANGELOG.md` | — |
+| 001 | 上次成功報價存資料庫、淨資產先回舊值並背景查價、ADR-0012（後端） | done | 與 002 並行 | — | `backend/app/models/price_quote.py`、`backend/app/services/pricing_service.py`、`backend/app/services/net_worth_service.py`、`backend/app/schemas/net_worth.py` … | 子代理（主 session 驗收） |
+| 002 | 網頁含舊價時自動重查與提示（總覽淨資產卡、資產頁） | done | 與 001 並行 | — | `frontend/src/hooks/useNetWorthAutoRefresh.ts`、`frontend/src/components/dashboard/NetWorthCard.tsx`、`frontend/src/app/assets/page.tsx` … | 子代理（主 session 驗收、補短日期格式） |
+| 004 | iOS 先顯示舊價、背景更新（手機直抓與伺服器兩種報價來源），版號 1.5.0 | done | 與 001、002 並行 | — | `ios/ExpenseTracker/Core/Logic/QuoteFreshness.swift`、`ios/ExpenseTracker/Core/QuoteService.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | 子代理（主 session 驗收） |
+| 003 | e2e（route mock，不碰 DB）、CHANGELOG | done | — | 001、002、004 | `frontend/e2e/net-worth-stale.spec.ts`、`CHANGELOG.md` | 主 session |
 
-- [ ] task-001
-- [ ] task-002
-- [ ] task-003
-- [ ] task-004
+- [x] task-001
+- [x] task-002
+- [x] task-003
+- [x] task-004
 
 ## 盲點
 
@@ -43,3 +43,20 @@ propose 沒寫明、拆解時補上的實作邊界（不擴張範圍；與 propo
     `ios/ExpenseTracker/Core/Logic/`，才能在 Linux 容器跑 `swift test`；`QuoteService` 與 SwiftUI 畫面在這台機器無法編譯，
     靠推分支後的 `ios-build.yml` 驗證。iOS 的舊價存在既有的 `UserDefaults` 報價快取，不需要新的儲存。
     伺服器回應的新欄位在 iOS 的 `NetWorth` 型別標為可省略（舊後端沒帶時視為不含舊價）。
+
+## 驗收紀錄（2026-12-23）
+
+- 後端：ruff / mypy 過；pytest 505 過、1 失敗為已知的限流測試（一小時內重跑即失敗，與本版無關）；alembic round-trip 過。
+- 前端：lint / typecheck 過；vitest 68 檔 594 過；build 成功。
+- iOS：邏輯測試 167 過；`ios-build.yml` run 51368206050（`6d9c372`）編譯成功。
+- 真實連線路徑：在測試庫用 `AsyncSessionLocal`（獨立連線、真的 commit）實跑平行寫入 6 列、1 小時後回舊價並背景更新、8 天後不用舊價，結束後清除測試列。
+- 獨立審查（唯讀子代理）：沒有會算錯金額、當機或遺失資料的問題。
+
+## 已知限制（審查列出，本版未處理）
+
+1. 盤中台股整批即時報價失敗而退回收盤價快照時，若同批有股號已先用了舊價，回應仍會標 `prices_stale` true，但實際用的是收盤價。
+2. 持有已下市或查無報價的台股時，盤中背景批次查價整批失敗，其他台股最久 7 天內一直用舊價（之後才退回收盤價快照）。
+3. 同一次回應中，同一幣別可能帳戶用舊匯率、剛新增的美股用新匯率；匯率來源會被多查一次。
+4. single-flight 有很小的時序窗，偶爾多發一次背景查價（金額不受影響）。
+5. `price_quotes` 每個報價各開一條連線讀寫；約 30 個同時進行的淨資產查詢才會排隊，單一使用者不會遇到。
+6. 測試缺口：非 TWD 基金、台股「部分有舊價」的混合批次、「最舊的是匯率」的 `prices_as_of` 沒有專屬測試。

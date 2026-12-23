@@ -70,7 +70,7 @@
   既有欄位的名稱、型別、意義都不變（非 breaking，CORE-076）
 - 每個標的 7 天內成功查過價時，`/net-worth` 不等任何外部來源就回應；正式機後端處理時間目標 150ms 以內
   （現況冷查詢 1.0～2.4 秒）【預設,可改】
-- 資料庫新增一張表，不動既有資料表與資料；migration 可以退回
+- 資料庫新增一張表，不動既有資料表與資料；migration 可以退回（退回時只移除索引、表留著，因 repo 規則禁止 migration 刪表）
 
 ## 風險與相依
 
@@ -86,26 +86,26 @@
 
 CI 全綠（後端 ruff / mypy / pytest、前端 lint / typecheck / vitest / build），並通過下列情境：
 
-- [ ] S180-01 快取還新鮮：Given 所有持有標的的報價都在 Redis 快取有效期內／When 查詢淨資產／Then 不打任何外部來源，`prices_stale` 為 false、`prices_as_of` 為 null
-- [ ] S180-02 用舊價立刻回應：Given 某檔美股的 Redis 快取已過期、資料庫有 3 天前的價格／When 查詢淨資產／Then 回應用 3 天前的價格算出市值，`prices_stale` 為 true，`prices_as_of` 是那筆價格的查價時間，而且回應送出前沒有等外部來源
-- [ ] S180-03 背景更新之後是新價：Given S180-02 的情況／When 背景查價完成後再查一次淨資產／Then 市值用新價計算，`prices_stale` 為 false
-- [ ] S180-04 舊價超過 7 天不用：Given 某檔基金的 Redis 快取已過期、資料庫只有 8 天前的價格／When 查詢淨資產／Then 等外部來源回應後才回覆，用的是新價，`prices_stale` 為 false
-- [ ] S180-05 從沒查過的標的：Given 剛新增一檔資料庫沒有任何價格紀錄的美股／When 查詢淨資產／Then 等外部來源回應後才回覆，並把查到的價格存進資料庫
-- [ ] S180-06 外部來源掛了但有舊價：Given 某檔美股有 3 天前的舊價、外部來源回錯誤／When 查詢淨資產／Then 回應成功並用舊價（`prices_stale` true）；背景查價失敗只記 log，再查一次仍是用舊價成功回應
-- [ ] S180-07 外部來源掛了又沒有可用舊價：Given 某檔基金沒有 7 天內的價格、外部來源回錯誤／When 查詢淨資產／Then 照舊回 424
-- [ ] S180-08 多個舊價取最舊的時間：Given 一檔美股用 1 天前的舊價、黃金用 3 天前的舊價／When 查詢淨資產／Then `prices_as_of` 是 3 天前那一筆的時間
-- [ ] S180-09 匯率也適用：Given 有美元帳戶、USD/TWD 匯率的 Redis 快取已過期、資料庫有昨天的匯率／When 查詢淨資產／Then 用昨天的匯率換算並立刻回應，`prices_stale` 為 true
-- [ ] S180-10 背景查價不重複：Given 同一檔美股的舊價已過期／When 幾乎同時來兩個淨資產查詢／Then 外部來源只被查一次
-- [ ] S180-11 台股非盤中不變：Given 非盤中且有最近收盤後的收盤價快照／When 查詢淨資產／Then 用收盤價快照，不打外部來源，`prices_stale` 為 false
-- [ ] S180-12 網頁自動換成新價：Given 總覽頁第一次拿到 `prices_stale` true 的結果／When 等 2 秒／Then 自動重查一次；拿到 `prices_stale` false 後淨資產數字換成新值、「報價更新中」消失，而且過程中沒有出現載入中的骨架畫面
-- [ ] S180-13 一直是舊價就停手：Given 每次查詢都回 `prices_stale` true／When 總覽頁停留 10 秒／Then 總共只重查 3 次，之後顯示「報價時間：」加上 `prices_as_of` 的日期時間
-- [ ] S180-14 資產頁同樣處理：Given 資產頁拿到 `prices_stale` true 的結果／When 等 2 秒／Then 自動重查，拿到新價後各資產的市值與漲跌幅一起更新
-- [ ] S180-15 iOS 先顯示舊價：Given 報價來源是手機直抓、手機裡某檔美股的報價是 2 小時前抓的／When 打開總覽／Then 不等外部來源就顯示用該報價算出的淨資產，備註是「報價更新中」
+- [x] S180-01 快取還新鮮：Given 所有持有標的的報價都在 Redis 快取有效期內／When 查詢淨資產／Then 不打任何外部來源，`prices_stale` 為 false、`prices_as_of` 為 null
+- [x] S180-02 用舊價立刻回應：Given 某檔美股的 Redis 快取已過期、資料庫有 3 天前的價格／When 查詢淨資產／Then 回應用 3 天前的價格算出市值，`prices_stale` 為 true，`prices_as_of` 是那筆價格的查價時間，而且回應送出前沒有等外部來源
+- [x] S180-03 背景更新之後是新價：Given S180-02 的情況／When 背景查價完成後再查一次淨資產／Then 市值用新價計算，`prices_stale` 為 false
+- [x] S180-04 舊價超過 7 天不用：Given 某檔基金的 Redis 快取已過期、資料庫只有 8 天前的價格／When 查詢淨資產／Then 等外部來源回應後才回覆，用的是新價，`prices_stale` 為 false
+- [x] S180-05 從沒查過的標的：Given 剛新增一檔資料庫沒有任何價格紀錄的美股／When 查詢淨資產／Then 等外部來源回應後才回覆，並把查到的價格存進資料庫
+- [x] S180-06 外部來源掛了但有舊價：Given 某檔美股有 3 天前的舊價、外部來源回錯誤／When 查詢淨資產／Then 回應成功並用舊價（`prices_stale` true）；背景查價失敗只記 log，再查一次仍是用舊價成功回應
+- [x] S180-07 外部來源掛了又沒有可用舊價：Given 某檔基金沒有 7 天內的價格、外部來源回錯誤／When 查詢淨資產／Then 照舊回 424
+- [x] S180-08 多個舊價取最舊的時間：Given 一檔美股用 1 天前的舊價、黃金用 3 天前的舊價／When 查詢淨資產／Then `prices_as_of` 是 3 天前那一筆的時間
+- [x] S180-09 匯率也適用：Given 有美元帳戶、USD/TWD 匯率的 Redis 快取已過期、資料庫有昨天的匯率／When 查詢淨資產／Then 用昨天的匯率換算並立刻回應，`prices_stale` 為 true
+- [x] S180-10 背景查價不重複：Given 同一檔美股的舊價已過期／When 幾乎同時來兩個淨資產查詢／Then 外部來源只被查一次
+- [x] S180-11 台股非盤中不變：Given 非盤中且有最近收盤後的收盤價快照／When 查詢淨資產／Then 用收盤價快照，不打外部來源，`prices_stale` 為 false
+- [x] S180-12 網頁自動換成新價：Given 總覽頁第一次拿到 `prices_stale` true 的結果／When 等 2 秒／Then 自動重查一次；拿到 `prices_stale` false 後淨資產數字換成新值、「報價更新中」消失，而且過程中沒有出現載入中的骨架畫面
+- [x] S180-13 一直是舊價就停手：Given 每次查詢都回 `prices_stale` true／When 總覽頁停留 10 秒／Then 總共只重查 3 次，之後顯示「報價時間：」加上 `prices_as_of` 的日期時間
+- [x] S180-14 資產頁同樣處理：Given 資產頁拿到 `prices_stale` true 的結果／When 等 2 秒／Then 自動重查，拿到新價後各資產的市值與漲跌幅一起更新
+- [x] S180-15 iOS 先顯示舊價：Given 報價來源是手機直抓、手機裡某檔美股的報價是 2 小時前抓的／When 打開總覽／Then 不等外部來源就顯示用該報價算出的淨資產，備註是「報價更新中」
 - [ ] S180-16 iOS 背景更新後換新價：Given S180-15 的情況／When 背景抓價成功／Then 淨資產換成新價算出的數字，備註變回「報價：手機直抓」
 - [ ] S180-17 iOS 背景更新失敗：Given S180-15 的情況、外部來源連不上／When 背景抓價失敗／Then 淨資產維持舊價，備註顯示「部分為」加上那筆報價的日期時間「的快取」
-- [ ] S180-18 iOS 舊價超過 7 天或沒有：Given 手機裡某檔基金的報價是 8 天前的（或完全沒有）／When 打開總覽／Then 等外部來源回應後才顯示，用的是新價
-- [ ] S180-19 iOS 剛好 7 天的邊界：Given 報價剛好是 7 天整之前抓的／When 判斷能不能先用／Then 可以；多 1 秒就不行
-- [ ] S180-20 iOS 伺服器報價含舊價：Given 報價來源設為伺服器、伺服器回 `prices_stale` true／When 等 2 秒／Then 自動重查；一直是舊價時總共只重查 3 次
+- [x] S180-18 iOS 舊價超過 7 天或沒有：Given 手機裡某檔基金的報價是 8 天前的（或完全沒有）／When 打開總覽／Then 等外部來源回應後才顯示，用的是新價
+- [x] S180-19 iOS 剛好 7 天的邊界：Given 報價剛好是 7 天整之前抓的／When 判斷能不能先用／Then 可以；多 1 秒就不行
+- [x] S180-20 iOS 伺服器報價含舊價：Given 報價來源設為伺服器、伺服器回 `prices_stale` true／When 等 2 秒／Then 自動重查；一直是舊價時總共只重查 3 次
 - [ ] S180-21 iOS 資產頁：Given 手機裡的報價過期但在 7 天內／When 打開資產頁／Then 漲跌幅先用舊價顯示，背景抓到新價後更新
 
 ## 變更紀錄

@@ -1,7 +1,7 @@
 ---
 id: task-002
 title: 網頁含舊價時自動重查與提示（總覽淨資產卡、資產頁）
-status: pending
+status: done
 parallel: true
 depends_on: []
 affected_files:

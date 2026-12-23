@@ -1,7 +1,7 @@
 ---
 id: task-003
 title: e2e（route mock，不碰 DB）、CHANGELOG
-status: pending
+status: done
 parallel: false
 depends_on: [task-001, task-002]
 affected_files:

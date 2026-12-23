@@ -1,7 +1,7 @@
 ---
 id: task-001
 title: 上次成功報價存資料庫、淨資產先回舊值並背景查價、ADR-0012（後端）
-status: pending
+status: done
 parallel: true
 depends_on: []
 affected_files:
@@ -31,7 +31,7 @@ rules: [rules/20-backend/07-testing.md, rules/30-database/02-soft-delete.md, rul
 
 - **資料表**：`price_quotes`（盲點 1）。model 比照 `app/models/stock_close_price.py`（`BaseModel`、`public_uid()`、部分唯一索引
   `postgresql_where=text("is_deleted = false")`）；`price` 用 `Numeric`，精度要放得下匯率與貴金屬現貨價（比照既有欄位或更寬）。
-  migration 只 `create_table` 與索引，`downgrade` 刪表；檔名 `2026_12_23_2330-add_price_quotes.py`，`down_revision` 接目前的 head。
+  migration 只 `create_table` 與索引，`downgrade` 刪表—（已改為只移除索引、表留著：DB-033／DB-036 禁止 migration 內 `DROP TABLE`，比照 `add_stock_close_prices`）；檔名 `2026_12_23_2330-add_price_quotes.py`，`down_revision` 接目前的 head。
 - **寫入**：每次成功向外部來源查到價格（既有 `get_*` 方法、批次台股、背景查價）都 upsert 該標的那一列（`price`、`fetched_at=現在 UTC`）。
   寫入失敗不可讓查價失敗（記 log 後照樣回傳價格）。
 - **讀取順序**（淨資產用的入口，盲點 2～4）：Redis 命中 → 新鮮；否則讀 `price_quotes`：`fetched_at` 在該類 TTL 內 → 新鮮；
