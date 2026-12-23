@@ -8,5 +8,13 @@
     "review_by": "YYYY-MM-DD；到期後 CI 直接 fail，強制重新檢視。禁止填寫超過 90 天後的日期"
   },
   "npm": [],
-  "pip": []
+  "pip": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "reason": "GHSA-rr9w-vmjp-9cg9：ImageMath 整數除法／取餘數可觸發硬體例外；受影響範圍 <= 13.0.0，上游尚未釋出修補版。後端只在 app/services/icon_image.py 用 Image / ImageChops / ImageDraw / ImageFilter，沒有呼叫 ImageMath。",
+      "owner": "oilotaku",
+      "review_by": "2027-03-22"
+    }
+  ]
 }
