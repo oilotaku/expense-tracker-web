@@ -1,16 +1,18 @@
 # Tasks v1.8.0
 
-> 狀態：進行中（已完成 0/3）　盲點掃描：見 §盲點
+> 狀態：進行中（已完成 0/4）　盲點掃描：見 §盲點
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
 | 001 | 上次成功報價存資料庫、淨資產先回舊值並背景查價、ADR-0012（後端） | pending | 與 002 並行 | — | `backend/app/models/price_quote.py`、`backend/app/services/pricing_service.py`、`backend/app/services/net_worth_service.py`、`backend/app/schemas/net_worth.py` … | — |
 | 002 | 網頁含舊價時自動重查與提示（總覽淨資產卡、資產頁） | pending | 與 001 並行 | — | `frontend/src/hooks/useNetWorthAutoRefresh.ts`、`frontend/src/components/dashboard/NetWorthCard.tsx`、`frontend/src/app/assets/page.tsx` … | — |
-| 003 | e2e（route mock，不碰 DB）、CHANGELOG | pending | — | 001、002 | `frontend/e2e/net-worth-stale.spec.ts`、`CHANGELOG.md` | — |
+| 004 | iOS 先顯示舊價、背景更新（手機直抓與伺服器兩種報價來源），版號 1.5.0 | pending | 與 001、002 並行 | — | `ios/ExpenseTracker/Core/Logic/QuoteFreshness.swift`、`ios/ExpenseTracker/Core/QuoteService.swift`、`ios/ExpenseTracker/Features/Dashboard/DashboardView.swift` … | — |
+| 003 | e2e（route mock，不碰 DB）、CHANGELOG | pending | — | 001、002、004 | `frontend/e2e/net-worth-stale.spec.ts`、`CHANGELOG.md` | — |
 
 - [ ] task-001
 - [ ] task-002
 - [ ] task-003
+- [ ] task-004
 
 ## 盲點
 
@@ -37,3 +39,7 @@ propose 沒寫明、拆解時補上的實作邊界（不擴張範圍；與 propo
 10. **版號**：開發版號 v1.8.0 只用在規格資料夾與分支名；`frontend/package.json`、`backend/pyproject.toml` 的版本與 CHANGELOG 的版本標題
     在發版時由使用者決定（v1.7.0 尚未併入 main）。本版 CHANGELOG 先寫在 `[Unreleased]`。
 11. **資料遷移**：只新增一張空表，不回填；上線後第一次查價照舊要等外部來源，之後才有舊值可用。
+12. **iOS（2026-12-23 變更紀錄追加）**：能不能先用舊價的判斷（新鮮／可先用／不可用，含 7 天邊界）抽成只依賴 Foundation 的純邏輯放
+    `ios/ExpenseTracker/Core/Logic/`，才能在 Linux 容器跑 `swift test`；`QuoteService` 與 SwiftUI 畫面在這台機器無法編譯，
+    靠推分支後的 `ios-build.yml` 驗證。iOS 的舊價存在既有的 `UserDefaults` 報價快取，不需要新的儲存。
+    伺服器回應的新欄位在 iOS 的 `NetWorth` 型別標為可省略（舊後端沒帶時視為不含舊價）。
