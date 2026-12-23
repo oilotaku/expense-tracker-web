@@ -536,7 +536,7 @@ describe('AssetsPage', () => {
 
       expect(refetchNetWorth).toHaveBeenCalledTimes(3)
       // 06:05 UTC = 台北 14:05
-      expect(screen.getByText('報價時間：2026/12/23 14:05:00')).toBeInTheDocument()
+      expect(screen.getByText('報價時間：12/23 14:05')).toBeInTheDocument()
     })
 
     it('邊界：資產頁的回應沒有 prices_stale 欄位時不重查、不顯示提示', async () => {

@@ -379,7 +379,7 @@ describe('DashboardPage', () => {
 
       expect(refetchNetWorth).toHaveBeenCalledTimes(3)
       // 06:05 UTC = 台北 14:05
-      expect(screen.getByText('報價時間：2026/12/23 14:05:00')).toBeInTheDocument()
+      expect(screen.getByText('報價時間：12/23 14:05')).toBeInTheDocument()
       expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
       expect(screen.getByText('NT$100,000')).toBeInTheDocument()
     })

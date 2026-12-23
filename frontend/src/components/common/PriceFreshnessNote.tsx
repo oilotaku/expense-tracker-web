@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PriceFreshness } from '@/hooks/useNetWorthAutoRefresh'
-import { formatDateTime } from '@/utils/datetime'
+import { formatMonthDayTime } from '@/utils/datetime'
 
 interface PriceFreshnessNoteProps {
   /** `useNetWorthAutoRefresh()` 的回傳值 */
@@ -10,7 +10,7 @@ interface PriceFreshnessNoteProps {
 
 function noteText({ status, pricesAsOf }: PriceFreshness): string {
   if (status === 'refreshing') return '報價更新中'
-  if (status === 'stale') return `報價時間：${pricesAsOf === null ? '—' : formatDateTime(pricesAsOf)}`
+  if (status === 'stale') return `報價時間：${pricesAsOf === null ? '—' : formatMonthDayTime(pricesAsOf)}`
   return ''
 }
 

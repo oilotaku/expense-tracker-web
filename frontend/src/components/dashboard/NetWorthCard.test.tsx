@@ -238,7 +238,7 @@ describe('NetWorthCard', () => {
       )
 
       // 06:05 UTC = 台北 14:05
-      expect(within(netWorthRow()).getByText('報價時間：2026/12/23 14:05:00')).toBeInTheDocument()
+      expect(within(netWorthRow()).getByText('報價時間：12/23 14:05')).toBeInTheDocument()
       expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
     })
 
