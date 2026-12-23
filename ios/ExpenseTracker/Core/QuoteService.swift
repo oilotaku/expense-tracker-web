@@ -23,6 +23,23 @@ actor QuoteService {
         let netWorth: NetWorth
         /// Oldest quote used; nil when every quote was fetched just now.
         let staleSince: Date?
+        /// Some quotes were past their TTL and used as-is (`allowStale`): call `refreshNetWorth` next.
+        let needsRefresh: Bool
+    }
+
+    /// What one `netWorth` call has used so far. Each call gets its own, so calls that overlap on
+    /// the actor (two screens, or a background refresh) don't mix their notes. Only touched from
+    /// actor-isolated methods.
+    final class Pass: @unchecked Sendable {
+        let allowStale: Bool
+        var staleSince: Date?
+        var needsRefresh = false
+
+        init(allowStale: Bool) { self.allowStale = allowStale }
+
+        func noteStale(_ at: Date) {
+            staleSince = min(staleSince ?? at, at)
+        }
     }
 
     private enum TTL {
@@ -41,7 +58,7 @@ actor QuoteService {
 
     private let session: URLSession
     private var cache: [String: Cached]
-    private var staleUsed: Date?
+    private var refreshing: Task<Result, Error>?
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -63,17 +80,20 @@ actor QuoteService {
 
     // MARK: - Net worth
 
-    func netWorth(accounts: [Account], assets: [FinancialAsset], liabilities: [Liability]) async throws -> Result {
-        staleUsed = nil
+    /// With `allowStale`, a cached quote past its TTL but within `QuoteFreshness.maxStaleAge` is used
+    /// without asking its source, and the result says `needsRefresh`; older or missing quotes are
+    /// still fetched first. Without it, every quote past its TTL is fetched (cache only on failure).
+    func netWorth(accounts: [Account], assets: [FinancialAsset], liabilities: [Liability], allowStale: Bool = false) async throws -> Result {
+        let pass = Pass(allowStale: allowStale)
         let currencies = Set(accounts.map(\.currency.rawValue)).subtracting(["TWD"]).sorted()
         let stockNames = Array(Set(assets.filter { $0.asset_type == .stock }.map(\.name))).sorted()
         let others = Array(Set(assets.filter { $0.asset_type != .stock }.map { "\($0.asset_type.rawValue)|\($0.name)" })).sorted()
 
-        async let fxTask: [String: Decimal] = fetchAll(currencies) { try await self.rate($0, to: "TWD") }
-        async let stockTask: [String: Decimal] = stockPrices(stockNames)
+        async let fxTask: [String: Decimal] = fetchAll(currencies) { try await self.rate($0, to: "TWD", pass: pass) }
+        async let stockTask: [String: Decimal] = stockPrices(stockNames, pass: pass)
         async let otherTask: [String: Decimal] = fetchAll(others) { key in
             let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
-            return try await self.unitPrice(type: AssetType(rawValue: parts[0])!, name: parts[1])
+            return try await self.unitPrice(type: AssetType(rawValue: parts[0])!, name: parts[1], pass: pass)
         }
         let fx = try await fxTask
         var prices = try await stockTask
@@ -106,9 +126,23 @@ actor QuoteService {
         let totalAssets = Self.round(total, 2)
         let nw = NetWorth(total_assets: Money(totalAssets), total_liabilities: Money(totalLiabilities),
                           net_worth: Money(Self.round(totalAssets - totalLiabilities, 2)),
-                          assets: assetItems, accounts: accountItems)
+                          assets: assetItems, accounts: accountItems, prices_stale: nil, prices_as_of: nil)
         persist()
-        return Result(netWorth: nw, staleSince: staleUsed)
+        return Result(netWorth: nw, staleSince: pass.staleSince, needsRefresh: pass.needsRefresh)
+    }
+
+    /// The follow-up to a `needsRefresh` result: fetches every quote past its TTL (a failed source
+    /// falls back to the cache and shows up in `staleSince`). Only one refresh runs at a time; a
+    /// second caller waits for the running one, then computes from the quotes it just cached.
+    func refreshNetWorth(accounts: [Account], assets: [FinancialAsset], liabilities: [Liability]) async throws -> Result {
+        while let running = refreshing {
+            _ = try? await running.value
+            if refreshing == running { refreshing = nil }
+        }
+        let task = Task { try await self.netWorth(accounts: accounts, assets: assets, liabilities: liabilities) }
+        refreshing = task
+        defer { if refreshing == task { refreshing = nil } }
+        return try await task.value
     }
 
     private static func gainPercent(_ marketValue: Decimal, _ principal: Decimal?) -> Decimal? {
@@ -125,31 +159,33 @@ actor QuoteService {
 
     // MARK: - Per-source prices (TWD per base unit)
 
-    private func unitPrice(type: AssetType, name: String) async throws -> Decimal {
+    private func unitPrice(type: AssetType, name: String, pass: Pass) async throws -> Decimal {
         switch type {
         case .stock:
-            return try await stockPrices([name])[name] ?? { throw QuoteError(message: "查無股號 \(name)") }()
+            return try await stockPrices([name], pass: pass)[name] ?? { throw QuoteError(message: "查無股號 \(name)") }()
         case .us_stock:
-            return try await cached("us:\(name)", ttl: TTL.usStock) {
+            // a price fetched now is stored as fresh, so the rate inside it must not be a stale one
+            return try await cached("us:\(name)", ttl: TTL.usStock, pass: pass) {
                 let usd = try await self.yahooPrice(name)
-                return usd * (try await self.rate("USD", to: "TWD"))
+                return usd * (try await self.rate("USD", to: "TWD", pass: pass, strict: true))
             }
         case .fund:
-            return try await cached("fund:\(name)", ttl: TTL.fund) {
+            return try await cached("fund:\(name)", ttl: TTL.fund, pass: pass) {
                 let (nav, currency) = try await self.cnyesNav(name)
-                return currency == "TWD" ? nav : nav * (try await self.rate(currency, to: "TWD"))
+                return currency == "TWD" ? nav : nav * (try await self.rate(currency, to: "TWD", pass: pass, strict: true))
             }
         case .metal:
             guard let symbol = Self.metalSymbols[name] else { throw QuoteError(message: "不支援的貴金屬品項：\(name)") }
-            let perOunceUSD = try await cached("metal:\(symbol)", ttl: TTL.metal) { try await self.goldPrice(symbol) }
-            let usdTwd = try await rate("USD", to: "TWD")
+            let perOunceUSD = try await cached("metal:\(symbol)", ttl: TTL.metal, pass: pass) { try await self.goldPrice(symbol) }
+            let usdTwd = try await rate("USD", to: "TWD", pass: pass)
             return perOunceUSD / Self.troyOunceGrams * usdTwd * Self.gramsPerTael / Self.macePerTael
         }
     }
 
-    func rate(_ base: String, to quote: String) async throws -> Decimal {
+    /// `strict` fetches a rate past its TTL even when the pass allows stale quotes.
+    private func rate(_ base: String, to quote: String, pass: Pass, strict: Bool = false) async throws -> Decimal {
         if base == quote { return 1 }
-        return try await cached("fx:\(base):\(quote)", ttl: TTL.fx) {
+        return try await cached("fx:\(base):\(quote)", ttl: TTL.fx, pass: pass, strict: strict) {
             let json = try await self.getJSON("https://open.er-api.com/v6/latest/\(base)", label: "匯率服務")
             guard let rates = json["rates"] as? [String: Any], let r = Self.decimal(rates[quote]) else {
                 throw QuoteError(message: "匯率服務回應缺少 \(quote)")
@@ -159,11 +195,11 @@ actor QuoteService {
     }
 
     /// TWSE MIS batch quote: try listed (`tse_`) first, then OTC for the ones still missing.
-    func stockPrices(_ tickers: [String]) async throws -> [String: Decimal] {
+    private func stockPrices(_ tickers: [String], pass: Pass) async throws -> [String: Decimal] {
         var result: [String: Decimal] = [:]
         var misses: [String] = []
         for t in tickers {
-            if let c = cache["stock:\(t)"], Date().timeIntervalSince(c.at) < TTL.stock { result[t] = c.value } else { misses.append(t) }
+            if let c = usable("stock:\(t)", ttl: TTL.stock, pass: pass, strict: false) { result[t] = c.value } else { misses.append(t) }
         }
         guard !misses.isEmpty else { return result }
         do {
@@ -185,7 +221,7 @@ actor QuoteService {
             for t in misses {
                 guard let c = cache["stock:\(t)"] else { throw error }
                 result[t] = c.value
-                noteStale(c.at)
+                pass.noteStale(c.at)
             }
             return result
         }
@@ -254,15 +290,33 @@ actor QuoteService {
 
     // MARK: - Helpers
 
-    private func cached(_ key: String, ttl: TimeInterval, fetch: () async throws -> Decimal) async throws -> Decimal {
-        if let c = cache[key], Date().timeIntervalSince(c.at) < ttl { return c.value }
+    /// The cached quote when it can be used without asking its source: fresh, or (when the pass
+    /// allows it and the caller isn't `strict`) stale within `QuoteFreshness.maxStaleAge`, which is
+    /// noted on the pass. nil means fetch.
+    private func usable(_ key: String, ttl: TimeInterval, pass: Pass, strict: Bool) -> Cached? {
+        guard let c = cache[key] else { return nil }
+        switch QuoteFreshness.classify(age: Date().timeIntervalSince(c.at), ttl: ttl) {
+        case .fresh:
+            return c
+        case .usableStale:
+            guard pass.allowStale, !strict else { return nil }
+            pass.noteStale(c.at)
+            pass.needsRefresh = true
+            return c
+        case .unusable:
+            return nil
+        }
+    }
+
+    private func cached(_ key: String, ttl: TimeInterval, pass: Pass, strict: Bool = false, fetch: () async throws -> Decimal) async throws -> Decimal {
+        if let c = usable(key, ttl: ttl, pass: pass, strict: strict) { return c.value }
         do {
             let v = try await fetch()
             cache[key] = Cached(value: v, at: Date())
             return v
         } catch {
             guard let c = cache[key] else { throw error }
-            noteStale(c.at)
+            pass.noteStale(c.at)
             return c.value
         }
     }
@@ -274,10 +328,6 @@ actor QuoteService {
             for try await (k, v) in group { out[k] = v }
             return out
         }
-    }
-
-    private func noteStale(_ at: Date) {
-        staleUsed = min(staleUsed ?? at, at)
     }
 
     private func persist() {
