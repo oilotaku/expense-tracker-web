@@ -5,7 +5,9 @@ import Link from 'next/link'
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query/react'
 import type { SerializedError } from '@reduxjs/toolkit'
 import { CurvedCard } from '@/components/common/CurvedCard'
+import { PriceFreshnessNote } from '@/components/common/PriceFreshnessNote'
 import { formatAmount, formatMoney } from '@/utils/format'
+import type { PriceFreshness } from '@/hooks/useNetWorthAutoRefresh'
 import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import type { AccountResponse } from '@/lib/api/accountsApi'
 import type { NetWorthAssetItem, NetWorthResponse } from '@/lib/api/assetsApi'
@@ -42,12 +44,15 @@ const VISIBLE_ACCOUNTS = 4
 interface NetWorthRowProps {
   label: string
   value: string
+  /** 顯示在數字旁的補充說明（例：報價更新中） */
+  note?: ReactNode
 }
 
-function NetWorthRow({ label, value }: NetWorthRowProps): ReactNode {
+function NetWorthRow({ label, value, note }: NetWorthRowProps): ReactNode {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <span className="text-sm text-text-secondary md:text-base">{label}</span>
+      {note}
       {/* whitespace-nowrap：同 StatTile.tsx 既有註解，避免瀏覽器把負號（總負債/淨資產可能為負）
           單獨斷成一行 */}
       <span className="whitespace-nowrap text-base font-semibold tabular-nums text-text-primary md:text-lg">
@@ -92,6 +97,8 @@ export interface NetWorthCardProps {
   isLoading: boolean
   error?: FetchBaseQueryError | SerializedError
   onRetry: () => void
+  /** 淨資產是否用到舊價（→ useNetWorthAutoRefresh）；沒傳視為不含舊價，不顯示提示 */
+  priceFreshness?: PriceFreshness
 }
 
 /**
@@ -99,7 +106,14 @@ export interface NetWorthCardProps {
  * API，資料由父層以 props 傳入，`→ FE-046`），下半部沿用 v1.0.0 `useGetNetWorthQuery` 的總資產 /
  * 總負債 / 淨資產與 424 可重試提示邏輯，只換成新視覺。
  */
-export function NetWorthCard({ accounts, netWorth, isLoading, error, onRetry }: NetWorthCardProps): ReactNode {
+export function NetWorthCard({
+  accounts,
+  netWorth,
+  isLoading,
+  error,
+  onRetry,
+  priceFreshness,
+}: NetWorthCardProps): ReactNode {
   const visibleAccounts = accounts.slice(0, VISIBLE_ACCOUNTS)
   const hiddenCount = accounts.length - visibleAccounts.length
   // 外幣帳戶換算 NT$ 額外顯示（使用者回報需求）：只有非 TWD 帳戶會出現在 netWorth.accounts
@@ -207,7 +221,15 @@ export function NetWorthCard({ accounts, netWorth, isLoading, error, onRetry }: 
           <>
             <NetWorthRow label="總資產" value={formatAmount(netWorth.total_assets)} />
             <NetWorthRow label="總負債" value={formatAmount(netWorth.total_liabilities)} />
-            <NetWorthRow label="淨資產" value={formatAmount(netWorth.net_worth)} />
+            <NetWorthRow
+              label="淨資產"
+              value={formatAmount(netWorth.net_worth)}
+              note={
+                priceFreshness ? (
+                  <PriceFreshnessNote freshness={priceFreshness} className="ml-auto text-right" />
+                ) : undefined
+              }
+            />
           </>
         )}
       </div>

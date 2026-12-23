@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NetWorthCard } from './NetWorthCard'
 import type { AccountResponse } from '@/lib/api/accountsApi'
@@ -200,5 +200,68 @@ describe('NetWorthCard', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('伺服器錯誤')
     expect(screen.queryByRole('button', { name: '重試' })).not.toBeInTheDocument()
+  })
+
+  describe('報價新舊提示（v1.8.0）', () => {
+    function netWorthRow(): HTMLElement {
+      const row = screen.getByText('淨資產').parentElement
+      if (row === null) throw new Error('找不到淨資產那一列')
+      return row
+    }
+
+    it('S180-12 等待重查時在淨資產數字旁顯示「報價更新中」，並以 aria-live="polite" 宣告', () => {
+      render(
+        <NetWorthCard
+          accounts={ACCOUNTS}
+          netWorth={NET_WORTH}
+          isLoading={false}
+          onRetry={vi.fn()}
+          priceFreshness={{ status: 'refreshing', pricesAsOf: '2026-12-23T06:05:00Z' }}
+        />,
+      )
+
+      const note = within(netWorthRow()).getByText('報價更新中')
+      expect(note.closest('[aria-live="polite"]')).not.toBeNull()
+      expect(within(netWorthRow()).getByText('NT$100,000')).toBeInTheDocument()
+      expect(screen.queryByText('載入中…')).not.toBeInTheDocument()
+    })
+
+    it('S180-13 重查用完仍是舊價時顯示報價時間（換成 Asia/Taipei），不再顯示「報價更新中」', () => {
+      render(
+        <NetWorthCard
+          accounts={ACCOUNTS}
+          netWorth={NET_WORTH}
+          isLoading={false}
+          onRetry={vi.fn()}
+          priceFreshness={{ status: 'stale', pricesAsOf: '2026-12-23T06:05:00Z' }}
+        />,
+      )
+
+      // 06:05 UTC = 台北 14:05
+      expect(within(netWorthRow()).getByText('報價時間：12/23 14:05')).toBeInTheDocument()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+    })
+
+    it('不含舊價時兩種提示都不顯示', () => {
+      render(
+        <NetWorthCard
+          accounts={ACCOUNTS}
+          netWorth={NET_WORTH}
+          isLoading={false}
+          onRetry={vi.fn()}
+          priceFreshness={{ status: 'fresh', pricesAsOf: null }}
+        />,
+      )
+
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.queryByText(/報價時間/)).not.toBeInTheDocument()
+    })
+
+    it('沒傳 priceFreshness 時不顯示提示', () => {
+      render(<NetWorthCard accounts={ACCOUNTS} netWorth={NET_WORTH} isLoading={false} onRetry={vi.fn()} />)
+
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.queryByText(/報價時間/)).not.toBeInTheDocument()
+    })
   })
 })
