@@ -24,7 +24,8 @@ def _build_engine() -> AsyncEngine:
         get_settings().DATABASE_URL,
         pool_size=10,
         max_overflow=20,
-        pool_recycle=300,
+        # 隔很久才開一次的用法：300 秒會讓幾乎每次開啟都重建連線（每條約 40ms）
+        pool_recycle=1800,
         pool_pre_ping=True,
         # DB 錯誤訊息不帶 SQL 參數：500 handler 的 logger.exception
         # 才不會把 email / password_hash 印進 log

@@ -113,6 +113,17 @@ class PricingService:
         self._fx_client = fx_client or ExchangeRateClient()
         self._fund_client = fund_client or CnyesFundClient()
 
+    async def aclose(self) -> None:
+        """關閉底下所有外部 API client 的連線池；app lifespan 關閉時呼叫（→ `app/main.py`）。"""
+        for client in (
+            self._stock_client,
+            self._us_stock_client,
+            self._gold_client,
+            self._fx_client,
+            self._fund_client,
+        ):
+            await client.aclose()
+
     async def get_stock_price(self, ticker: str) -> Decimal:
         """回傳台股每股市價（TWD）；命中快取 TTL 內不重打 TWSE MIS。"""
         key = _stock_quote_key(ticker)
