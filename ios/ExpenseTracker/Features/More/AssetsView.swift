@@ -26,6 +26,8 @@ struct AssetsView: View {
     @State private var liabilities: [Liability] = []
     @State private var rules: [RecurringRule] = []
     @State private var gains: [UUID: Decimal] = [:]
+    /// Bumped when a sheet's reload showed kept quotes and left the refresh to the view's own task.
+    @State private var gainsFollowUp = 0
     @AppStorage("quoteSource") private var quoteSource = "device"
     @State private var error: String?
     @State private var busy = false
@@ -91,15 +93,16 @@ struct AssetsView: View {
         .navigationTitle("資產 / 負債")
         .refreshable { await load() }
         .task(id: state.revision) { await load() }
+        .task(id: gainsFollowUp) { if gainsFollowUp > 0 { await loadGains() } }
         .onDisappear { tradeNote = nil }
-        .sheet(isPresented: $showAddAsset) { AssetFormView(asset: nil, existing: assets, onSell: nil) { await load() } }
+        .sheet(isPresented: $showAddAsset) { AssetFormView(asset: nil, existing: assets, onSell: nil) { await load(followUp: false) } }
         .sheet(item: $editingAsset, onDismiss: {
             if let a = sellAfterEdit {
                 sellAfterEdit = nil
                 sell(a)
             }
         }) { a in
-            AssetFormView(asset: a, existing: assets, onSell: { sellAfterEdit = $0 }) { await load() }
+            AssetFormView(asset: a, existing: assets, onSell: { sellAfterEdit = $0 }) { await load(followUp: false) }
         }
         .sheet(isPresented: $showBuy) { BuyTradeFormView(existing: assets) { tradeNote = $0 } }
         .sheet(item: $selling) { a in SellTradeFormView(asset: a) { tradeNote = $0 } }
@@ -112,10 +115,10 @@ struct AssetsView: View {
         } message: { message in
             Text(message)
         }
-        .sheet(isPresented: $showAddLiability) { LiabilityFormView(liability: nil) { await load() } }
-        .sheet(item: $editingLiability) { LiabilityFormView(liability: $0) { await load() } }
-        .sheet(item: $repaying) { RepayFormView(liability: $0) { await load() } }
-        .sheet(item: $planning) { l in RecurringFormView(rule: nil, liability: l) { await load() } }
+        .sheet(isPresented: $showAddLiability) { LiabilityFormView(liability: nil) { await load(followUp: false) } }
+        .sheet(item: $editingLiability) { LiabilityFormView(liability: $0) { await load(followUp: false) } }
+        .sheet(item: $repaying) { RepayFormView(liability: $0) { await load(followUp: false) } }
+        .sheet(item: $planning) { l in RecurringFormView(rule: nil, liability: l) { await load(followUp: false) } }
     }
 
     private func assetRow(_ a: FinancialAsset) -> some View {
@@ -212,7 +215,9 @@ struct AssetsView: View {
         }
     }
 
-    private func load() async {
+    /// The sheets wait for this before closing, so they pass `followUp: false`: kept quotes are shown
+    /// and the wait for newer ones moves to the view's own task.
+    private func load(followUp: Bool = true) async {
         do {
             async let a: ListResponse<FinancialAsset> = APIClient.shared.get("/financial-assets")
             async let l: ListResponse<Liability> = APIClient.shared.get("/liabilities")
@@ -224,16 +229,53 @@ struct AssetsView: View {
         } catch {
             self.error = error.localizedDescription
         }
-        var nw: NetWorth?
+        if await loadGains(followUp: followUp) { gainsFollowUp += 1 }
+    }
+
+    private func showGains(_ nw: NetWorth) {
+        var g: [UUID: Decimal] = [:]
+        for item in nw.assets { if let p = item.gain_percent { g[item.financial_asset_uid] = p.value } }
+        gains = g
+    }
+
+    /// Gains from quotes kept from last time first (up to 7 days old), replaced once the background
+    /// refresh, or the server's own, is done (S180-20, S180-21). Without `followUp` it stops after
+    /// the first result and returns whether newer quotes are still to come.
+    @discardableResult
+    private func loadGains(followUp: Bool = true) async -> Bool {
         if quoteSource == "device" {
-            nw = try? await QuoteService.shared.netWorth(accounts: state.accounts, assets: assets, liabilities: liabilities).netWorth
+            let accounts = state.accounts
+            let holdings = assets
+            let debts = liabilities
+            if let first = try? await QuoteService.shared.netWorth(accounts: accounts, assets: holdings, liabilities: debts, allowStale: true) {
+                // the view went away or a newer load took over: leave the state to it
+                guard !Task.isCancelled else { return false }
+                showGains(first.netWorth)
+                guard first.needsRefresh else { return false }
+                guard followUp else { return true }
+                let refreshed = try? await QuoteService.shared.refreshNetWorth(accounts: accounts, assets: holdings, liabilities: debts)
+                guard !Task.isCancelled else { return false }
+                if let refreshed { showGains(refreshed.netWorth) }
+                return false
+            }
+            guard !Task.isCancelled else { return false }
         }
-        if nw == nil { nw = try? await APIClient.shared.get("/net-worth") }
-        if let nw {
-            var g: [UUID: Decimal] = [:]
-            for item in nw.assets { if let p = item.gain_percent { g[item.financial_asset_uid] = p.value } }
-            gains = g
+        let fetched: NetWorth? = try? await APIClient.shared.get("/net-worth")
+        guard !Task.isCancelled, var latest = fetched else { return false }
+        showGains(latest)
+        var rechecks = 0
+        while QuoteFreshness.shouldRecheckServer(pricesStale: latest.prices_stale, rechecksDone: rechecks) {
+            guard followUp else { return true }
+            try? await Task.sleep(nanoseconds: UInt64(QuoteFreshness.serverRecheckInterval * 1_000_000_000))
+            guard !Task.isCancelled else { return false }
+            rechecks += 1
+            let next: NetWorth? = try? await APIClient.shared.get("/net-worth")
+            // a failed re-query keeps what is on screen and stops asking
+            guard !Task.isCancelled, let next else { return false }
+            latest = next
+            showGains(next)
         }
+        return false
     }
 }
 
