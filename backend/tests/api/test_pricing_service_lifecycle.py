@@ -10,6 +10,7 @@ from httpx import AsyncClient
 from starlette.requests import Request
 
 from app.api.deps import get_pricing_service
+from app.core.db import AsyncSessionLocal
 from app.main import app
 from app.services.pricing_service import PricingService
 
@@ -25,6 +26,15 @@ async def test_pricing_service_is_shared_across_requests(client: AsyncClient) ->
     assert isinstance(first, PricingService)
     assert first is second
     assert first is app.state.pricing_service
+
+
+async def test_shared_pricing_service_opens_its_own_sessions_for_price_quotes(
+    client: AsyncClient,
+) -> None:
+    """背景查價與寫 `price_quotes` 不能沿用請求的 session（→ ADR-0012）。"""
+    service: PricingService = app.state.pricing_service
+
+    assert service._quote_session_factory is AsyncSessionLocal
 
 
 class _RecordingClient:

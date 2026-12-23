@@ -440,6 +440,123 @@ describe('AssetsPage', () => {
     expect(screen.getByText('黃金')).toBeInTheDocument()
   })
 
+  describe('淨資產含舊價時自動重查（v1.8.0）', () => {
+    const refetchNetWorth = vi.fn()
+    const STALE_NET_WORTH = {
+      total_assets: '800000.00',
+      total_liabilities: '0.00',
+      net_worth: '800000.00',
+      assets: [
+        {
+          financial_asset_uid: 'a1',
+          asset_type: 'stock',
+          name: '台積電',
+          market_value: '800000.00',
+          principal_amount: '400000.00',
+          gain_percent: '100.00',
+        },
+      ],
+      accounts: [],
+      prices_stale: true,
+      prices_as_of: '2026-12-23T06:05:00Z',
+    }
+    const FRESH_NET_WORTH = {
+      ...STALE_NET_WORTH,
+      total_assets: '1000000.00',
+      net_worth: '1000000.00',
+      assets: [{ ...STALE_NET_WORTH.assets[0], market_value: '1000000.00', gain_percent: '150.00' }],
+      prices_stale: false,
+      prices_as_of: null,
+    }
+
+    function mockNetWorth(data: object): void {
+      useGetNetWorthQuery.mockReturnValue({
+        data,
+        isLoading: false,
+        isFetching: false,
+        error: undefined,
+        refetch: refetchNetWorth,
+      })
+    }
+
+    // 分段前進：act 結束時 React 才套用 state 更新並重跑 effect，一次跳 10 秒的話下一輪計時器排不進去
+    async function advance(ms: number): Promise<void> {
+      for (let remaining = ms; remaining > 0; remaining -= 500) {
+        const step = Math.min(remaining, 500)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(step)
+        })
+      }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      refetchNetWorth.mockReset()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('S180-14 資產頁拿到舊價時在標題區顯示「報價更新中」，2 秒後重查；回新價後漲跌幅徽章更新、提示消失', async () => {
+      refetchNetWorth.mockImplementation(() => {
+        mockNetWorth(FRESH_NET_WORTH)
+        return Promise.resolve()
+      })
+      mockNetWorth(STALE_NET_WORTH)
+      const { rerender } = render(<AssetsPage />)
+
+      const header = screen.getByRole('heading', { level: 1, name: '資產 / 負債' }).parentElement
+      if (header === null) throw new Error('找不到頁面標題區')
+      const note = within(header).getByText('報價更新中')
+      expect(note.closest('[aria-live="polite"]')).not.toBeNull()
+      expect(screen.getByText('+100.00%')).toBeInTheDocument()
+
+      await advance(1999)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(0)
+      await advance(1)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(1)
+
+      // 真實環境由 RTK Query 快取更新觸發重繪；這裡 hook 是 mock，手動重繪讓清單讀到新結果
+      rerender(<AssetsPage />)
+      expect(screen.getByText('+150.00%')).toBeInTheDocument()
+      expect(screen.queryByText('+100.00%')).not.toBeInTheDocument()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+
+      await advance(10_000)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(1)
+    })
+
+    it('S180-13 資產頁每次都回舊價時只重查 3 次，之後在標題區顯示報價時間', async () => {
+      refetchNetWorth.mockImplementation(() => Promise.resolve())
+      mockNetWorth(STALE_NET_WORTH)
+      render(<AssetsPage />)
+
+      await advance(10_000)
+
+      expect(refetchNetWorth).toHaveBeenCalledTimes(3)
+      // 06:05 UTC = 台北 14:05
+      expect(screen.getByText('報價時間：12/23 14:05')).toBeInTheDocument()
+    })
+
+    it('邊界：資產頁的回應沒有 prices_stale 欄位時不重查、不顯示提示', async () => {
+      mockNetWorth({
+        total_assets: '800000.00',
+        total_liabilities: '0.00',
+        net_worth: '800000.00',
+        assets: STALE_NET_WORTH.assets,
+        accounts: [],
+      })
+      render(<AssetsPage />)
+
+      await advance(10_000)
+
+      expect(refetchNetWorth).not.toHaveBeenCalled()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.queryByText(/報價時間/)).not.toBeInTheDocument()
+    })
+  })
+
   it('負債清單顯示名稱、金額與利率', () => {
     render(<AssetsPage />)
     expect(screen.getByText('房貸')).toBeInTheDocument()

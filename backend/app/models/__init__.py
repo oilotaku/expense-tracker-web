@@ -12,6 +12,7 @@ from app.models import (  # noqa: F401
     category,
     financial_asset,
     liability,
+    price_quote,
     recurring_rule,
     stock_close_price,
     tag,

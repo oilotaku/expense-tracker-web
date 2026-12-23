@@ -31,6 +31,7 @@ import {
 } from '@/components/transactions/TransactionFormDialog'
 import { useListAccountsQuery } from '@/lib/api/accountsApi'
 import { useGetNetWorthQuery } from '@/lib/api/assetsApi'
+import { useNetWorthAutoRefresh } from '@/hooks/useNetWorthAutoRefresh'
 import { useGetMeQuery } from '@/lib/api/authApi'
 import { baseApi } from '@/lib/api/baseApi'
 import {
@@ -251,6 +252,12 @@ function DashboardContent(): ReactNode {
     error: netWorthError,
     refetch: refetchNetWorth,
   } = useGetNetWorthQuery()
+  // 含舊價時自動重查（S180-12/13）；載入中只看 isLoading（第一次），重查期間照常顯示上一次的數字
+  const priceFreshness = useNetWorthAutoRefresh({
+    netWorth,
+    hasError: netWorthError !== undefined,
+    refetch: refetchNetWorth,
+  })
 
   const [createTransaction] = useCreateTransactionMutation()
   const [createTransfer] = useCreateTransferMutation()
@@ -415,6 +422,7 @@ function DashboardContent(): ReactNode {
               onRetry={() => {
                 void refetchNetWorth()
               }}
+              priceFreshness={priceFreshness}
             />
           </div>
 

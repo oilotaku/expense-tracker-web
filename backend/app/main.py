@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from app.api.v1 import router as api_router
 from app.core.cache import create_redis
 from app.core.config import get_settings
-from app.core.db import engine
+from app.core.db import AsyncSessionLocal, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.middleware import register_secure_headers
 from app.services.pricing_service import PricingService
@@ -21,8 +21,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     redis: Redis | None = create_redis(settings.REDIS_URL) if settings.REDIS_URL else None
     app.state.redis = redis
     # 整個 app 共用一個報價服務：建構一次要建 5 個 httpx client（各載入一次 TLS 憑證庫，
-    # 約 47ms 且卡住 event loop），每個請求重建會讓用到匯率 / 報價的 API 各多這段時間
-    pricing_service = PricingService(redis=redis)
+    # 約 47ms 且卡住 event loop），每個請求重建會讓用到匯率 / 報價的 API 各多這段時間。
+    # 上一次成功查到的報價存在 price_quotes，背景查價自己開 session（→ ADR-0012）
+    pricing_service = PricingService(redis=redis, quote_session_factory=AsyncSessionLocal)
     app.state.pricing_service = pricing_service
     yield
     await pricing_service.aclose()

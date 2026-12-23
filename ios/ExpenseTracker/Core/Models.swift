@@ -288,6 +288,10 @@ struct NetWorth: Codable, Hashable {
     let net_worth: Money
     let assets: [NetWorthAssetItem]
     let accounts: [NetWorthAccountItem]
+    /// Server quotes only (v1.8.0+; absent from older backends and from device quotes): the answer
+    /// used prices past their TTL, and the oldest of those was fetched at `prices_as_of`.
+    let prices_stale: Bool?
+    let prices_as_of: Date?
 }
 
 // MARK: - Recurring

@@ -30,8 +30,12 @@ Redis 快取未命中時（TTL 過期後第一次載入）會讓 `TwseMisClient`
 （避免對 TWSE 觸發速率限制）。真正的解法是把「查詢方式」本身改成批次：TWSE MIS 的 `ex_ch`
 支援用 `|` 分隔多個股號一次查詢（2026-09-18 實測驗證，→ ADR-0001 補充 /
 `stock_price_client.py` 模組頂註解），不論持有幾檔股票都只需要最多 2 次外部呼叫（`tse_`
-一次、查無資料的再試 `otc_` 一次），而不是 N 次——`→ _fetch_stock_price_map` /
+一次、查無資料的再試 `otc_` 一次），而不是 N 次——`→ _fetch_live_stock_prices` /
 `PricingService.get_stock_prices`。美股／基金／貴金屬持有檔數通常很少，維持第一輪的逐檔平行查詢。
+
+第三輪（v1.8.0，→ ADR-0012）：報價快取過期時，`allow_stale_prices()` 範圍內的查價先用
+`price_quotes` 裡 7 天內上一次成功查到的價格立刻回傳、背景查新價；回應的 `prices_stale` /
+`prices_as_of` 標示這次有沒有用到舊價。沒有可用舊價時才照前兩輪的方式等外部來源。
 
 不論哪一輪，都用 `asyncio.gather(..., return_exceptions=True)` 手動找出第一個例外重新拋出，
 而非讓 `asyncio.gather` 直接拋——後者在有例外時不會等其他 still-pending 的 task，會留下
@@ -56,7 +60,7 @@ from app.repositories.account_repository import AccountRepository
 from app.repositories.financial_asset_repository import FinancialAssetRepository
 from app.repositories.liability_repository import LiabilityRepository
 from app.schemas.net_worth import NetWorthAccountItem, NetWorthAssetItem, NetWorthResponse
-from app.services.pricing_service import PricingService
+from app.services.pricing_service import PricingService, allow_stale_prices
 from app.services.stock_close_service import StockCloseService
 
 logger = logging.getLogger(__name__)
@@ -119,8 +123,10 @@ class NetWorthService:
         liabilities = await LiabilityRepository(self._db).list_by_user_uid(user_uid)
 
         foreign_currencies = {account.currency for account in accounts if account.currency != "TWD"}
-        fx_rates = await self._fetch_fx_rates(foreign_currencies)
-        prices = await self._fetch_asset_prices(assets)
+        # 報價快取過期時先用 7 天內的舊價回應、背景查新價（→ ADR-0012）
+        with allow_stale_prices() as stale_usage:
+            fx_rates = await self._fetch_fx_rates(foreign_currencies)
+            prices = await self._fetch_asset_prices(assets)
 
         total_assets = Decimal("0")
         account_items: list[NetWorthAccountItem] = []
@@ -168,6 +174,8 @@ class NetWorthService:
             net_worth=net_worth,
             assets=asset_items,
             accounts=account_items,
+            prices_stale=stale_usage.stale,
+            prices_as_of=stale_usage.as_of,
         )
 
     async def _fetch_fx_rates(self, currencies: set[str]) -> dict[str, Decimal]:
@@ -187,7 +195,7 @@ class NetWorthService:
     async def _fetch_asset_prices(
         self, assets: Sequence[FinancialAsset]
     ) -> dict[tuple[str, str], Decimal]:
-        """浮動資產報價：股票對股號去重後合併成一次批次查詢（→ `_fetch_stock_price_map` /
+        """浮動資產報價：股票對股號去重後合併成一次批次查詢（→ `_fetch_live_stock_prices` /
         `PricingService.get_stock_prices` / ADR-0001 補充）——這是使用者回報「持有多檔不同
         股票時淨資產卡片仍然很慢」的根因：即使個別報價查詢平行發起，`TwseMisClient` 內部的
         自我限速鎖是同一個 client 實例共用，仍會把「同一來源、不同標的」的查詢序列化，只有
@@ -200,42 +208,46 @@ class NetWorthService:
             {(asset.asset_type, asset.name) for asset in assets if asset.asset_type != "stock"}
         )
 
-        results = await asyncio.gather(
-            self._fetch_stock_price_map(stock_names),
+        # 非盤中先用收盤價快照（→ ADR-0007），只有快照沒有或過期的才打即時報價。收盤價快照的
+        # 查詢用的是請求的 session，放在平行查價之前／之後，不和報價服務同時進行
+        stock_prices = await self._stock_close.fresh_close_prices(stock_names)
+        live_names = [name for name in stock_names if name not in stock_prices]
+
+        live_result, other_result = await asyncio.gather(
+            self._fetch_live_stock_prices(live_names),
             self._fetch_other_price_map(other_keys),
             return_exceptions=True,
         )
-        price_map: dict[tuple[str, str], Decimal] = {}
-        for result in results:
-            if isinstance(result, BaseException):
-                raise result
-            price_map.update(result)
+        if isinstance(live_result, AppError):
+            live_result = await self._fallback_to_close_prices(live_names, live_result)
+        if isinstance(live_result, BaseException):
+            raise live_result
+        if isinstance(other_result, BaseException):
+            raise other_result
+        stock_prices.update(live_result)
+
+        price_map = {("stock", name): price for name, price in stock_prices.items()}
+        price_map.update(other_result)
         return price_map
 
-    async def _fetch_stock_price_map(self, names: Sequence[str]) -> dict[tuple[str, str], Decimal]:
-        """不論去重後有幾檔股票，都合併成 `PricingService.get_stock_prices()` 的一次呼叫
-        （該方法內部再依快取命中狀況決定要不要真的打外部 API，全部命中快取時完全不呼叫）。
+    async def _fetch_live_stock_prices(self, names: Sequence[str]) -> dict[str, Decimal]:
+        """不論有幾檔股票，都合併成 `PricingService.get_stock_prices()` 的一次呼叫（該方法內部
+        再依快取命中狀況決定要不要真的打外部 API，全部命中快取時完全不呼叫）。
         """
         if not names:
             return {}
-        # 非盤中先用收盤價快照（→ ADR-0007），只有快照沒有或過期的才打即時報價
-        prices = await self._stock_close.fresh_close_prices(names)
-        misses = [name for name in names if name not in prices]
-        if misses:
-            prices.update(await self._fetch_live_stock_prices(misses))
-        return {("stock", name): price for name, price in prices.items()}
+        return await self._pricing_service.get_stock_prices(names)
 
-    async def _fetch_live_stock_prices(self, names: Sequence[str]) -> dict[str, Decimal]:
+    async def _fallback_to_close_prices(
+        self, names: Sequence[str], error: AppError
+    ) -> dict[str, Decimal]:
         """即時報價失敗時退回最近一筆收盤價快照；快照也湊不齊才 424（→ ADR-0007）。"""
-        try:
-            return await self._pricing_service.get_stock_prices(names)
-        except AppError as e:
-            fallback = await self._stock_close.latest_close_prices(names)
-            if len(fallback) < len(names):
-                logger.exception("net_worth_pricing_failed")
-                raise NetWorthPricingUnavailableError() from e
-            logger.warning("net_worth_stock_price_fallback_to_close", exc_info=True)
-            return fallback
+        fallback = await self._stock_close.latest_close_prices(names)
+        if len(fallback) < len(names):
+            logger.error("net_worth_pricing_failed", exc_info=error)
+            raise NetWorthPricingUnavailableError() from error
+        logger.warning("net_worth_stock_price_fallback_to_close", exc_info=error)
+        return fallback
 
     async def _fetch_other_price_map(
         self, keys: Sequence[tuple[str, str]]
@@ -260,7 +272,7 @@ class NetWorthService:
         return [result for result in results if isinstance(result, Decimal)]
 
     async def _get_unit_price(self, asset_type: str, name: str) -> Decimal:
-        """美股／基金／貴金屬單價查詢（股票走 `_fetch_stock_price_map` 的批次路徑，不經此函式）。"""
+        """美股／基金／貴金屬單價查詢（股票走 `_fetch_live_stock_prices` 的批次路徑）。"""
         if asset_type == "us_stock":
             return await self._call_pricing(self._pricing_service.get_us_stock_price(name))
         if asset_type == "fund":

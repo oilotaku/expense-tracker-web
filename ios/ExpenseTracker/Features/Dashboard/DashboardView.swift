@@ -529,25 +529,67 @@ struct DashboardView: View {
         await loadNetWorth()
     }
 
+    private static let quotesUpdatingNote = "報價更新中"
+
+    private static func deviceNote(_ staleSince: Date?) -> String {
+        staleSince.map { "報價：手機直抓（部分為 \(DateCoding.display($0, "M/d HH:mm")) 的快取）" } ?? "報價：手機直抓"
+    }
+
+    private static func serverNote(_ nw: NetWorth) -> String {
+        guard nw.prices_stale == true, let asOf = nw.prices_as_of else { return "報價：伺服器" }
+        return "報價：伺服器（\(DateCoding.display(asOf, "M/d HH:mm")) 的價格）"
+    }
+
+    /// Shows quotes kept from last time first (up to 7 days old), then replaces them once the
+    /// background refresh, or the server's own, is done (S180-15～20).
     private func loadNetWorth() async {
         var fallbackNote: String?
         if quoteSource == "device" {
             do {
                 async let a: ListResponse<FinancialAsset> = APIClient.shared.get("/financial-assets")
                 async let l: ListResponse<Liability> = APIClient.shared.get("/liabilities")
-                let r = try await QuoteService.shared.netWorth(accounts: state.accounts, assets: try await a.items, liabilities: try await l.items)
-                netWorth = r.netWorth
-                netWorthNote = r.staleSince.map { "報價：手機直抓（部分為 \(DateCoding.display($0, "M/d HH:mm")) 的快取）" } ?? "報價：手機直抓"
+                let accounts = state.accounts
+                let assets = try await a.items
+                let liabilities = try await l.items
+                let first = try await QuoteService.shared.netWorth(accounts: accounts, assets: assets, liabilities: liabilities, allowStale: true)
+                guard !Task.isCancelled else { return }
+                netWorth = first.netWorth
                 netWorthError = nil
+                guard first.needsRefresh else {
+                    netWorthNote = Self.deviceNote(first.staleSince)
+                    return
+                }
+                netWorthNote = Self.quotesUpdatingNote
+                let refreshed = try? await QuoteService.shared.refreshNetWorth(accounts: accounts, assets: assets, liabilities: liabilities)
+                // the view went away or a newer load took over: leave the state to it
+                guard !Task.isCancelled else { return }
+                if let refreshed { netWorth = refreshed.netWorth }
+                netWorthNote = Self.deviceNote((refreshed ?? first).staleSince)
                 return
             } catch {
+                guard !Task.isCancelled else { return }
                 fallbackNote = "手機直抓失敗（\(error.localizedDescription)），改用伺服器報價"
             }
         }
         do {
-            netWorth = try await APIClient.shared.get("/net-worth")
-            netWorthNote = fallbackNote ?? "報價：伺服器"
+            var latest: NetWorth = try await APIClient.shared.get("/net-worth")
+            guard !Task.isCancelled else { return }
+            netWorth = latest
             netWorthError = nil
+            var rechecks = 0
+            while QuoteFreshness.shouldRecheckServer(pricesStale: latest.prices_stale, rechecksDone: rechecks) {
+                netWorthNote = Self.quotesUpdatingNote
+                try? await Task.sleep(nanoseconds: UInt64(QuoteFreshness.serverRecheckInterval * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                rechecks += 1
+                let next: NetWorth? = try? await APIClient.shared.get("/net-worth")
+                guard !Task.isCancelled else { return }
+                // a failed re-query keeps what is on screen and stops asking
+                guard let next else { break }
+                latest = next
+                netWorth = next
+            }
+            netWorthNote = fallbackNote ?? Self.serverNote(latest)
         } catch let e as APIError where e.status == 424 {
             netWorthError = "報價服務暫時無法使用，總資產 / 淨資產暫時無法計算，請稍後再試。"
         } catch {
