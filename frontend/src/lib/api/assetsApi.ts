@@ -109,6 +109,10 @@ export interface NetWorthResponse {
   // 只有非 TWD 帳戶會出現在這裡（→ backend/app/schemas/net_worth.py 註解），TWD 帳戶本身
   // 就是 TWD 金額，不需要換算。
   accounts: NetWorthAccountItem[]
+  // v1.8.0：這次結果有沒有用到「上一次成功查到的舊價」，以及其中最舊一筆的查價時間（ISO 8601 UTC；
+  // 沒用到舊價時為 null）。標為可省略：舊後端或 route mock 沒帶時視為不含舊價。
+  prices_stale?: boolean
+  prices_as_of?: string | null
 }
 
 const assetsApi = baseApi
