@@ -58,13 +58,16 @@ async def require_admin(current_user: Annotated[User, Depends(get_current_user)]
     return current_user
 
 
-def get_pricing_service(redis: Annotated[Redis | None, Depends(get_redis)]) -> PricingService:
+def get_pricing_service(request: Request) -> PricingService:
     """獨立成一個 dependency（而非在 endpoint 內直接 `PricingService(redis)`），供測試以
     `app.dependency_overrides` 換成假報價服務，避免整合測試依賴真實外部 API
     （→ AGENTS.md § Testing）。原本只有 `net_worth.py` 用，帳戶幣別換算上線後
     `dashboard.py` 也需要同一份匯率服務，移到這裡共用（→ 兩處使用即抽共用檔）。
+
+    回傳 app lifespan 建好的那一個實例（→ `app/main.py`），不在每個請求重建。
     """
-    return PricingService(redis=redis)
+    service: PricingService = request.app.state.pricing_service
+    return service
 
 
 PricingServiceDep = Annotated[PricingService, Depends(get_pricing_service)]
