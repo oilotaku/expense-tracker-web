@@ -138,6 +138,9 @@ async def test_net_worth_with_no_data_is_zero(client: AsyncClient) -> None:
     assert res.status_code == 200
     body = res.json()["data"]
     assert body["total_assets"] == "0.00"
+    # v1.8.0：沒有用到舊價時的預設值（→ ADR-0012）
+    assert body["prices_stale"] is False
+    assert body["prices_as_of"] is None
     assert body["total_liabilities"] == "0.00"
     assert body["net_worth"] == "0.00"
     assert body["accounts"] == []

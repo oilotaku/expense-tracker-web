@@ -28,6 +28,18 @@ export function formatDateTime(input: string | Date): string {
   }).format(toDate(input))
 }
 
+/** 不含年與秒的「月/日 時:分」（例：`12/23 14:05`），給「報價時間」這類近期時間的簡短提示用（v1.8.0）。 */
+export function formatMonthDayTime(input: string | Date): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: APP_TIMEZONE,
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(toDate(input))
+}
+
 export function formatTime(input: string | Date): string {
   return new Intl.DateTimeFormat('zh-TW', {
     timeZone: APP_TIMEZONE,

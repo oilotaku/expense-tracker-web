@@ -12,6 +12,8 @@ import { TradeFormDialog } from '@/components/assets/TradeFormDialog'
 import { RealizedGainsSection } from '@/components/assets/RealizedGainsSection'
 import { TradeHistoryList } from '@/components/assets/TradeHistoryList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { PriceFreshnessNote } from '@/components/common/PriceFreshnessNote'
+import { useNetWorthAutoRefresh } from '@/hooks/useNetWorthAutoRefresh'
 import { usePriceColorPreference } from '@/hooks/usePriceColorPreference'
 import { useToast } from '@/hooks/useToast'
 import {
@@ -1319,12 +1321,23 @@ function RegisterHoldingsSection(): ReactNode {
   )
 }
 
+// 頁面標題區的報價提示（S180-14）：整頁只在這裡驅動自動重查；金融資產清單訂閱同一個查詢快取，
+// 重查回來後漲跌幅徽章跟著更新，不必各自計時。
+function NetWorthPriceFreshness(): ReactNode {
+  const { data: netWorth, error, refetch } = useGetNetWorthQuery()
+  const freshness = useNetWorthAutoRefresh({ netWorth, hasError: error !== undefined, refetch })
+  return <PriceFreshnessNote freshness={freshness} />
+}
+
 export default function AssetsPage(): ReactNode {
   return (
     <AuthGuard>
       <AppShell>
         <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-10 bg-bg p-6">
-          <h1 className="text-2xl font-bold text-text-primary md:text-3xl">資產 / 負債</h1>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h1 className="text-2xl font-bold text-text-primary md:text-3xl">資產 / 負債</h1>
+            <NetWorthPriceFreshness />
+          </div>
           <RegisterHoldingsSection />
           <LiabilityForm />
           <FinancialAssetList />

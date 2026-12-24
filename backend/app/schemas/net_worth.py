@@ -1,9 +1,10 @@
 """淨資產彙總 response schema：金額一律 Decimal，JSON 序列化為字串（DB-038）。"""
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import field_serializer
+from pydantic import Field, field_serializer
 
 from app.schemas.base import ApiSchema
 from app.schemas.financial_asset import AssetType
@@ -54,6 +55,17 @@ class NetWorthResponse(ApiSchema):
     net_worth: Decimal
     assets: list[NetWorthAssetItem]
     accounts: list[NetWorthAccountItem]
+    prices_stale: bool = Field(
+        ...,
+        description="這次結果有沒有用到舊價（報價快取過期時先用 7 天內上一次成功查到的價格，"
+        "同時在背景查新價；稍後再查一次即可拿到新價）",
+        examples=[False],
+    )
+    prices_as_of: datetime | None = Field(
+        ...,
+        description="用到的舊價中最舊那一筆的查價時間；沒有用到舊價時為 null",
+        examples=["2026-12-23T14:05:00+08:00"],
+    )
 
     @field_serializer("total_assets", when_used="json")
     def _total_assets_to_str(self, v: Decimal) -> str:

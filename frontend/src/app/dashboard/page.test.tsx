@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DashboardPage from './page'
 import { defaultPeriodSelection, toPeriodRange } from '@/components/dashboard/PeriodSelector'
 import type { DashboardSummaryResponse } from '@/lib/api/dashboardApi'
@@ -282,6 +282,143 @@ describe('DashboardPage', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: '重試' }))
     expect(refetchNetWorth).toHaveBeenCalledTimes(1)
+  })
+
+  describe('淨資產含舊價時自動重查（v1.8.0）', () => {
+    const STALE_NET_WORTH = {
+      ...NET_WORTH,
+      prices_stale: true,
+      prices_as_of: '2026-12-23T06:05:00Z',
+    }
+    const FRESH_NET_WORTH = {
+      ...NET_WORTH,
+      net_worth: '123456.00',
+      prices_stale: false,
+      prices_as_of: null,
+    }
+
+    function mockNetWorth(result: { data?: object; isFetching?: boolean; error?: object }): void {
+      useGetNetWorthQuery.mockReturnValue({
+        data: result.data,
+        isLoading: false,
+        isFetching: result.isFetching ?? false,
+        error: result.error,
+        refetch: refetchNetWorth,
+      })
+    }
+
+    // 分段前進：act 結束時 React 才套用 state 更新並重跑 effect，一次跳 10 秒的話下一輪計時器排不進去
+    async function advance(ms: number): Promise<void> {
+      for (let remaining = ms; remaining > 0; remaining -= 500) {
+        const step = Math.min(remaining, 500)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(step)
+        })
+      }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      refetchNetWorth.mockReset()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      refetchNetWorth.mockReset()
+    })
+
+    it('S180-12 先顯示舊價與「報價更新中」，2 秒後重查一次；拿到新價後數字更新、提示消失，全程沒有載入畫面', async () => {
+      let finishRefetch: () => void = () => {}
+      refetchNetWorth.mockImplementation(() => {
+        // 重查進行中：RTK Query 保留上一次的 data，isFetching 為 true、isLoading 仍是 false
+        mockNetWorth({ data: STALE_NET_WORTH, isFetching: true })
+        return new Promise<void>((resolve) => {
+          finishRefetch = () => {
+            mockNetWorth({ data: FRESH_NET_WORTH })
+            resolve()
+          }
+        })
+      })
+      mockNetWorth({ data: STALE_NET_WORTH })
+      const { rerender } = render(<DashboardPage />)
+
+      expect(screen.getByText('報價更新中')).toBeInTheDocument()
+      expect(screen.getByText('NT$100,000')).toBeInTheDocument()
+      expect(screen.queryByText('載入中…')).not.toBeInTheDocument()
+
+      await advance(1999)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(0)
+      await advance(1)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(1)
+
+      rerender(<DashboardPage />)
+      expect(screen.getByText('NT$100,000')).toBeInTheDocument()
+      expect(screen.getByText('報價更新中')).toBeInTheDocument()
+      expect(screen.queryByText('載入中…')).not.toBeInTheDocument()
+
+      await act(async () => {
+        finishRefetch()
+      })
+
+      expect(screen.getByText('NT$123,456')).toBeInTheDocument()
+      expect(screen.queryByText('NT$100,000')).not.toBeInTheDocument()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.queryByText(/報價時間/)).not.toBeInTheDocument()
+      expect(screen.queryByText('載入中…')).not.toBeInTheDocument()
+
+      await advance(10_000)
+      expect(refetchNetWorth).toHaveBeenCalledTimes(1)
+    })
+
+    it('S180-13 每次都回舊價時停留 10 秒總共只重查 3 次，之後顯示「報價時間：」與 prices_as_of 的日期時間', async () => {
+      refetchNetWorth.mockImplementation(() => Promise.resolve())
+      mockNetWorth({ data: STALE_NET_WORTH })
+      render(<DashboardPage />)
+
+      await advance(10_000)
+
+      expect(refetchNetWorth).toHaveBeenCalledTimes(3)
+      // 06:05 UTC = 台北 14:05
+      expect(screen.getByText('報價時間：12/23 14:05')).toBeInTheDocument()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.getByText('NT$100,000')).toBeInTheDocument()
+    })
+
+    it('邊界：回應沒有 prices_stale 欄位時不重查、不顯示提示', async () => {
+      mockNetWorth({ data: NET_WORTH })
+      render(<DashboardPage />)
+
+      await advance(10_000)
+
+      expect(refetchNetWorth).not.toHaveBeenCalled()
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+      expect(screen.queryByText(/報價時間/)).not.toBeInTheDocument()
+    })
+
+    it('邊界：查詢回 424 時不自動重查，仍顯示既有的可重試提示', async () => {
+      mockNetWorth({
+        data: STALE_NET_WORTH,
+        error: { status: 424, data: { detail: '報價服務暫時無法使用，請稍後再試' } },
+      })
+      render(<DashboardPage />)
+
+      await advance(10_000)
+
+      expect(refetchNetWorth).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent('報價服務暫時無法使用')
+      expect(screen.queryByText('報價更新中')).not.toBeInTheDocument()
+    })
+
+    it('邊界：離開頁面（卸載）後計時器不再觸發重查', async () => {
+      mockNetWorth({ data: STALE_NET_WORTH })
+      const { unmount } = render(<DashboardPage />)
+
+      await advance(1000)
+      unmount()
+      await advance(10_000)
+
+      expect(refetchNetWorth).not.toHaveBeenCalled()
+    })
   })
 
   it('渲染帳戶總覽與最近交易摘要', () => {
