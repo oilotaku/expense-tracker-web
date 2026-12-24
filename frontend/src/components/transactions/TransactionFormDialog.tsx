@@ -342,6 +342,7 @@ export function TransactionFormDialog({
   // 鍵盤流程（v1.7.0）：電腦上新增交易開啟時直接聚焦金額欄；分類只佔一個 Tab 停駐點、用方向鍵選。
   const finePointer = useFinePointer()
   const amountInputRef = useRef<HTMLInputElement>(null)
+  const submittingRef = useRef(false)
   const categoryRoving = useRovingRadio({
     values: visibleCategories.map((category) => category.category_uid),
     selected: selectedCategoryUid,
@@ -477,12 +478,24 @@ export function TransactionFormDialog({
     }
   }
 
+  /** 驗證是非同步的，儲存鈕要等重繪後才停用；從按下的當下就擋住第二次，避免極快連按 Enter 記成兩筆。 */
+  async function submitOnce(keepOpen: boolean): Promise<void> {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    try {
+      await handleSubmit((data) => handleValidSubmit(data, keepOpen))()
+    } finally {
+      submittingRef.current = false
+    }
+  }
+
   function handleSaveAndClose(event: FormEvent<HTMLFormElement>): void {
-    void handleSubmit((data) => handleValidSubmit(data, false))(event)
+    event.preventDefault()
+    void submitOnce(false)
   }
 
   function handleSaveAndContinue(): void {
-    void handleSubmit((data) => handleValidSubmit(data, true))()
+    void submitOnce(true)
   }
 
   if (mode === 'edit' && initialValues?.transaction_type === 'trade') return null

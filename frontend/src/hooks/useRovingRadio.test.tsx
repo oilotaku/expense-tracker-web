@@ -115,6 +115,13 @@ describe('useRovingRadio', () => {
     expect(radio('b')).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('S170-11 在選項上按住 Enter 不放（自動重複）：不送出', () => {
+    const onSubmit = vi.fn()
+    render(<Harness initial="b" onSubmit={onSubmit} />)
+    expect(fireEvent.keyDown(radio('b'), { key: 'Enter', repeat: true })).toBe(false)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('S170-11 空白鍵不攔下（交給按鈕本身：選取或取消）', () => {
     render(<Harness initial="b" />)
     expect(press(radio('b'), ' ')).toBe(true)

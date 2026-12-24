@@ -478,6 +478,16 @@ describe('NumericKeypad', () => {
       expect(onSubmit).toHaveBeenCalledTimes(1)
     })
 
+    it('S170-04 按住 Enter 不放（自動重複）：只算出結果，不接著送出', () => {
+      stubFinePointer(true)
+      const { onSubmit } = renderInForm()
+      type('120+35')
+      press('Enter')
+      expect(press('Enter', { repeat: true })).toBe(false)
+      expect(amountInput()).toHaveValue('155')
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
+
     it('S170-04 沒有算式時 Enter 直接送出一次', () => {
       stubFinePointer(true)
       const { onSubmit } = renderInForm()

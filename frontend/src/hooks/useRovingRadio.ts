@@ -47,6 +47,7 @@ export function useRovingRadio({ values, selected, onSelect }: UseRovingRadioOpt
     if (rawIndex === null) return
     if (event.key === 'Enter') {
       event.preventDefault()
+      if (event.repeat) return
       submitEnclosingForm(event.currentTarget)
       return
     }

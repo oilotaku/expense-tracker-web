@@ -558,6 +558,21 @@ describe('TransactionFormDialog 鍵盤流程', () => {
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '190', transaction_type: 'expense' })
   })
 
+  it('S170-04 送出鈕還沒停用前極快連按兩次 Enter 只送出一次；送出失敗後可以再按 Enter 重送', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('儲存失敗')).mockResolvedValue(undefined)
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await typeKeys('120')
+    await act(async () => {
+      fireEvent.keyDown(amountInput(), { key: 'Enter' })
+      fireEvent.keyDown(amountInput(), { key: 'Enter' })
+    })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('儲存失敗')).toBeInTheDocument()
+    await press(amountInput(), 'Enter')
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
   it('S170-05 金額空白按 Enter：顯示「請輸入金額」、不送出', async () => {
     stubDevice(true)
     const onSubmit = vi.fn()

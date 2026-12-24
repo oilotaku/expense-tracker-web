@@ -190,6 +190,8 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
     // 焦點在畫面數字鍵上：Enter 交給瀏覽器按那顆鍵
     if (event.target instanceof HTMLButtonElement) return
     event.preventDefault()
+    // 按住不放的自動重複不算「再按一次」，避免算完沒看到結果就送出
+    if (event.repeat) return
     // 有算式先收斂成結果，再按一次才送出；沒有算式（或算不出正數）直接送出，由表單驗證接手
     const collapsed = applyAmountAction(expr, { kind: 'equals' })
     if (collapsed === expr) {
