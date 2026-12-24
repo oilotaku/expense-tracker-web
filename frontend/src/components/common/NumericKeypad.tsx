@@ -1,9 +1,22 @@
 'use client'
 
-import type { ChangeEvent, CSSProperties, ReactNode } from 'react'
+import type { ChangeEvent, ClipboardEvent, CSSProperties, KeyboardEvent, ReactNode, Ref } from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { useFinePointer } from '@/hooks/useBreakpoint'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
+import type { AmountAction, Operator } from '@/utils/amountExpression'
+import {
+  applyAmountAction,
+  evaluateAmountExpression,
+  hasOperator,
+  keyToAmountAction,
+  pasteIntoAmountExpression,
+} from '@/utils/amountExpression'
+import { submitEnclosingForm } from '@/utils/implicitSubmit'
+
+// 算式計算已搬到 utils/amountExpression.ts（v1.7.0）；保留這個匯出給既有的 import。
+export { evaluateAmountExpression }
 
 interface NumericKeypadCommonProps {
   value: string
@@ -25,19 +38,19 @@ export interface PinNumericKeypadProps extends NumericKeypadCommonProps {
   autoComplete: 'current-password' | 'new-password'
   /** 由呼叫端在驗證失敗時翻為 true 觸發一次錯誤回饋（shake / 文字提示），清空重來由呼叫端一併重設 value。 */
   error?: boolean
+  inputRef?: never
 }
 
 export interface AmountNumericKeypadProps extends NumericKeypadCommonProps {
   mode: 'amount'
+  /** 金額欄本身（給呼叫端聚焦用，例：記帳表單開啟時直接聚焦金額欄）。 */
+  inputRef?: Ref<HTMLInputElement>
 }
 
 export type NumericKeypadProps = PinNumericKeypadProps | AmountNumericKeypadProps
 
-// 計算機用的四則運算子：顯示用全形符號，避免「−」被誤認成負號、「×」被誤認成字母 x。
-const OPERATORS = ['+', '−', '×', '÷'] as const
-type Operator = (typeof OPERATORS)[number]
 const OPERATOR_LABEL: Record<Operator, string> = { '+': '加', '−': '減', '×': '乘', '÷': '除' }
-const OPERATOR_PATTERN = /[+−×÷]/
+const KEYBOARD_HINT = '可直接用鍵盤輸入，Enter 儲存'
 
 type DigitKey = { kind: 'digit'; digit: string }
 type KeypadKey =
@@ -63,70 +76,6 @@ const AMOUNT_DIGIT_ROWS: KeypadKey[][] = [
 ]
 
 const LONG_PRESS_MS = 500
-
-function isOperator(ch: string): ch is Operator {
-  return (OPERATORS as readonly string[]).includes(ch)
-}
-
-function hasOperator(expr: string): boolean {
-  return OPERATOR_PATTERN.test(expr)
-}
-
-/** 目前正在輸入的那個數字（最後一個運算子之後的部分）。 */
-function currentNumber(expr: string): string {
-  const parts = expr.split(OPERATOR_PATTERN)
-  return parts[parts.length - 1] ?? ''
-}
-
-function formatResult(n: number): string {
-  // 金額最多兩位小數，去掉尾端多餘的 0（15.50 → 15.5、16.00 → 16）
-  return n.toFixed(2).replace(/\.?0+$/, '')
-}
-
-/**
- * 計算「120+35×2」這類算式，先乘除後加減。結尾多一個運算子（「120+」）視為還沒輸入下一個數，
- * 忽略它。結果不是正的有限數（除以 0、算出負數）回空字串，讓表單的「請輸入金額」驗證接手。
- */
-export function evaluateAmountExpression(expr: string): string {
-  const tokens = expr.match(/[0-9.]+|[+−×÷]/g) ?? []
-  const last = tokens[tokens.length - 1]
-  if (last !== undefined && isOperator(last)) tokens.pop()
-  if (tokens.length === 0) return ''
-
-  // 第一趟：把乘除先算掉，留下只有加減的序列
-  const reduced: (number | Operator)[] = []
-  for (const token of tokens) {
-    if (isOperator(token)) {
-      reduced.push(token)
-      continue
-    }
-    const n = Number(token)
-    const op = reduced[reduced.length - 1]
-    if (op === '×' || op === '÷') {
-      reduced.pop()
-      const left = reduced.pop()
-      if (typeof left !== 'number') return ''
-      reduced.push(op === '×' ? left * n : left / n)
-    } else {
-      reduced.push(n)
-    }
-  }
-
-  // 第二趟：由左到右加減
-  let total = 0
-  let sign = 1
-  let first = true
-  for (const item of reduced) {
-    if (typeof item === 'number') {
-      total = first ? item : total + sign * item
-      first = false
-    } else {
-      sign = item === '−' ? -1 : 1
-    }
-  }
-  if (!Number.isFinite(total) || total <= 0) return ''
-  return formatResult(total)
-}
 
 const KEY_BUTTON_CLASS =
   'min-h-[44px] min-w-[44px] rounded-md border border-border bg-surface text-xl font-medium text-text-primary ' +
@@ -168,9 +117,11 @@ function writeNativeInputValue(input: HTMLInputElement, next: string): void {
  * 也就没有「可見性」與「抑制鍵盤」互斥的張力）。內建計算機：輸入框顯示的是算式（「120+35」），
  * 對外的 `value` 永遠是算好的金額（「155」），有運算子時下方即時預覽結果、按「=」把算式收斂成
  * 結果。「完成」鍵只在呼叫端有給 `onComplete` 時才顯示（表單內另有儲存鈕，重複顯示只會混淆）。
+ * 實體鍵盤與貼上（v1.7.0）：欄位維持 `readOnly`（不啟動輸入法、手機不叫出系統鍵盤），由外層容器接
+ * keydown／paste，規則與畫面數字鍵同一套（`utils/amountExpression.ts`）；畫面數字鍵因此不佔 Tab 停駐點。
  */
 export function NumericKeypad(props: NumericKeypadProps): ReactNode {
-  const { value, onChange, onComplete, disabled = false, id, name, className } = props
+  const { value, onChange, onComplete, disabled = false, id, name, className, inputRef: amountInputRef } = props
   const mode = props.mode
   const error = props.mode === 'pin' ? (props.error ?? false) : false
 
@@ -198,16 +149,66 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
   // ColorSwatchPicker.tsx 的 React 官方建議寫法，不在 useEffect 內 setState）。
   const [expr, setExpr] = useState(value)
   const [emitted, setEmitted] = useState(value)
+  // 鍵盤或貼上改動後給讀屏聽的內容（欄位唯讀、沒有游標，要讓人聽得到有沒有打進去）；點畫面數字鍵不播報。
+  const [spoken, setSpoken] = useState('')
   if (mode === 'amount' && value !== emitted) {
     setExpr(value)
     setEmitted(value)
+    setSpoken('')
   }
+  const finePointer = useFinePointer()
+  const hintId = useId()
 
   function applyExpr(next: string): void {
     const out = hasOperator(next) ? evaluateAmountExpression(next) : next
     setExpr(next)
     setEmitted(out)
     onChange(out)
+  }
+
+  /** 套用一個編輯動作（畫面數字鍵與實體鍵盤共用），回傳套用後的算式。 */
+  function dispatchAmount(action: AmountAction): string {
+    const next = applyAmountAction(expr, action)
+    if (next !== expr) applyExpr(next)
+    return next
+  }
+
+  function announce(next: string): void {
+    setSpoken(next === '' ? '金額已清空' : next)
+  }
+
+  function handleAmountKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    // 組合鍵（全選、複製…）與輸入法組字中的按鍵交給瀏覽器
+    if (disabled || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return
+    const action = keyToAmountAction(event.key)
+    if (action === null) return
+    if (action.kind !== 'enter') {
+      event.preventDefault()
+      announce(dispatchAmount(action))
+      return
+    }
+    // 焦點在畫面數字鍵上：Enter 交給瀏覽器按那顆鍵
+    if (event.target instanceof HTMLButtonElement) return
+    event.preventDefault()
+    // 按住不放的自動重複不算「再按一次」，避免算完沒看到結果就送出
+    if (event.repeat) return
+    // 有算式先收斂成結果，再按一次才送出；沒有算式（或算不出正數）直接送出，由表單驗證接手
+    const collapsed = applyAmountAction(expr, { kind: 'equals' })
+    if (collapsed === expr) {
+      submitEnclosingForm(event.currentTarget)
+      return
+    }
+    applyExpr(collapsed)
+    announce(collapsed)
+  }
+
+  function handleAmountPaste(event: ClipboardEvent<HTMLDivElement>): void {
+    if (disabled) return
+    const next = pasteIntoAmountExpression(expr, event.clipboardData.getData('text'))
+    if (next === null) return
+    event.preventDefault()
+    applyExpr(next)
+    announce(next)
   }
 
   // 錯誤觸發一次 shake（或 reduced-motion 時的文字提示）：用 shakeKey 遞增 + motion.div 的
@@ -239,29 +240,13 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
       }
       writeNativeInputValue(input, value + digit)
     } else {
-      applyExpr(expr + digit)
+      dispatchAmount({ kind: 'digit', digit })
     }
   }
 
-  function handleDecimalClick(): void {
+  function handleAmountClick(action: AmountAction): void {
     if (disabled || mode !== 'amount') return
-    const current = currentNumber(expr)
-    if (current.includes('.')) return
-    applyExpr(current === '' ? `${expr}0.` : `${expr}.`)
-  }
-
-  function handleOperatorClick(operator: Operator): void {
-    if (disabled || mode !== 'amount' || expr === '') return
-    const last = expr[expr.length - 1] ?? ''
-    // 連按兩個運算子視為改用後者
-    applyExpr(isOperator(last) ? expr.slice(0, -1) + operator : expr + operator)
-  }
-
-  function handleEqualsClick(): void {
-    if (disabled || mode !== 'amount' || !hasOperator(expr)) return
-    const result = evaluateAmountExpression(expr)
-    if (result === '') return
-    applyExpr(result)
+    dispatchAmount(action)
   }
 
   function deleteLast(): void {
@@ -275,7 +260,7 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
       }
       writeNativeInputValue(input, next)
     } else {
-      applyExpr(expr.slice(0, -1))
+      dispatchAmount({ kind: 'backspace' })
     }
   }
 
@@ -289,7 +274,7 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
       }
       writeNativeInputValue(input, '')
     } else {
-      applyExpr('')
+      dispatchAmount({ kind: 'clear' })
     }
   }
 
@@ -333,6 +318,9 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
     onComplete?.(value)
   }
 
+  // 金額模式可以直接用實體鍵盤輸入，畫面數字鍵不佔 Tab 停駐點（滑鼠、觸控照樣能點）；PIN 模式不動。
+  const keyTabIndex = mode === 'amount' ? -1 : undefined
+
   function renderKey(key: KeypadKey, rowIndex: number, colIndex: number): ReactNode {
     const cellKey = `${rowIndex}-${colIndex}`
     if (key.kind === 'blank') {
@@ -344,6 +332,7 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
           key={cellKey}
           type="button"
           aria-label={`數字 ${key.digit}`}
+          tabIndex={keyTabIndex}
           className={KEY_BUTTON_CLASS}
           disabled={disabled}
           onClick={() => handleDigitClick(key.digit)}
@@ -358,9 +347,10 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
           key={cellKey}
           type="button"
           aria-label="小數點"
+          tabIndex={keyTabIndex}
           className={KEY_BUTTON_CLASS}
           disabled={disabled}
-          onClick={handleDecimalClick}
+          onClick={() => handleAmountClick({ kind: 'decimal' })}
         >
           .
         </button>
@@ -372,9 +362,10 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
           key={cellKey}
           type="button"
           aria-label={OPERATOR_LABEL[key.operator]}
+          tabIndex={keyTabIndex}
           className={`${KEY_BUTTON_CLASS} bg-primary-100 text-primary-700`}
           disabled={disabled}
-          onClick={() => handleOperatorClick(key.operator)}
+          onClick={() => handleAmountClick({ kind: 'operator', operator: key.operator })}
         >
           {key.operator}
         </button>
@@ -385,6 +376,7 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
         key={cellKey}
         type="button"
         aria-label="刪除"
+        tabIndex={keyTabIndex}
         className={KEY_BUTTON_CLASS}
         disabled={disabled}
         onClick={handleBackspaceClick}
@@ -447,9 +439,9 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
 
   return (
     // 金額模式只用在 <Dialog> 內，safe-area 由 Dialog 的底部 padding 處理，這裡不再自己加（避免疊加兩次）
-    <div className={`flex flex-col gap-2 ${className ?? ''}`}>
+    <div className={`flex flex-col gap-2 ${className ?? ''}`} onKeyDown={handleAmountKeyDown} onPaste={handleAmountPaste}>
       <input
-        ref={inputRef}
+        ref={amountInputRef}
         id={inputId}
         name={name}
         type="text"
@@ -457,10 +449,19 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
         autoComplete="off"
         readOnly
         aria-label="金額"
+        aria-describedby={finePointer ? hintId : undefined}
         disabled={disabled}
         value={expr}
         className="w-full rounded-md border border-border bg-surface px-4 py-3 text-right text-2xl text-text-primary"
       />
+      {finePointer && (
+        <p id={hintId} className="text-right text-sm text-text-secondary">
+          {KEYBOARD_HINT}
+        </p>
+      )}
+      <span role="status" className="sr-only">
+        {spoken}
+      </span>
       {exprHasOperator && (
         <p aria-live="polite" className="text-right text-base text-text-secondary">
           = {preview === '' ? '—' : preview}
@@ -473,8 +474,9 @@ export function NumericKeypad(props: NumericKeypadProps): ReactNode {
         <button
           type="button"
           aria-label="等於"
+          tabIndex={keyTabIndex}
           disabled={disabled || preview === ''}
-          onClick={handleEqualsClick}
+          onClick={() => handleAmountClick({ kind: 'equals' })}
           className="min-h-[44px] w-full rounded-md border border-primary-500 bg-primary-100 text-xl font-semibold text-primary-700 transition-transform active:scale-95 motion-reduce:active:scale-100 disabled:opacity-50"
         >
           =

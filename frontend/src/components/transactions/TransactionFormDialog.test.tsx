@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/common/Toaster'
 import { __resetToastStoreForTests } from '@/hooks/useToast'
@@ -461,5 +461,217 @@ describe('TransactionFormDialog 電腦版日期選擇框', () => {
 
     expect(onSubmit).not.toHaveBeenCalled()
     expect(screen.getByLabelText('日期')).toHaveFocus()
+  })
+})
+
+// v1.7.0 鍵盤流程：金額欄直接打字、開啟焦點、連續記帳、收支類型與分類用方向鍵。
+describe('TransactionFormDialog 鍵盤流程', () => {
+  const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
+
+  function stubDevice(finePointer: boolean): void {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((media: string) => ({
+        matches: media.includes('768px') || (finePointer && media === FINE_POINTER_QUERY),
+        media,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    )
+  }
+
+  beforeEach(() => {
+    useListAccountOptionsQuery.mockReturnValue({
+      data: [{ account_uid: 'a1', name: '現金', balance: '100.00', currency: 'TWD' }],
+    })
+    useListCategoryOptionsQuery.mockReturnValue({
+      data: [
+        { category_uid: 'c1', name: '餐飲' },
+        { category_uid: 'c2', name: '交通' },
+        { category_uid: 'c-other', name: '其他' },
+      ],
+    })
+    try {
+      window.localStorage.clear()
+    } catch {
+      // 同上：clear 失敗不影響測試本身
+    }
+    __resetToastStoreForTests()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function amountInput(): HTMLElement {
+    return screen.getByLabelText('金額')
+  }
+
+  async function press(target: HTMLElement, key: string): Promise<void> {
+    await act(async () => {
+      target.focus()
+      fireEvent.keyDown(target, { key })
+    })
+  }
+
+  async function typeKeys(keys: string): Promise<void> {
+    for (const key of keys) await press(amountInput(), key)
+  }
+
+  // 金額照 API 實際回傳的格式（兩位小數）
+  const EXPENSE_500 = {
+    transaction_type: 'expense' as const,
+    transaction_date: '2026-12-04T00:00:00+08:00',
+    amount: '500.00',
+    category_uid: 'c1',
+    description: '午餐',
+    account_uid: 'a1',
+    payment_method: '',
+    recurring: null,
+  }
+
+  it('S170-01 電腦上打開新增交易：焦點直接在金額欄，打 120 就是金額', async () => {
+    stubDevice(true)
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={vi.fn()} />)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(amountInput())
+    })
+    for (const key of '120') {
+      await act(async () => {
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key })
+      })
+    }
+    expect(amountInput()).toHaveValue('120')
+  })
+
+  it('S170-03 S170-04 打 120+35*2 後按 Enter 先算成 190、不送出；再按 Enter 送出 190', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await typeKeys('120+35*2')
+    expect(amountInput()).toHaveValue('120+35×2')
+    await press(amountInput(), 'Enter')
+    expect(amountInput()).toHaveValue('190')
+    expect(onSubmit).not.toHaveBeenCalled()
+    await press(amountInput(), 'Enter')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '190', transaction_type: 'expense' })
+  })
+
+  it('S170-04 送出鈕還沒停用前極快連按兩次 Enter 只送出一次；送出失敗後可以再按 Enter 重送', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('儲存失敗')).mockResolvedValue(undefined)
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await typeKeys('120')
+    await act(async () => {
+      fireEvent.keyDown(amountInput(), { key: 'Enter' })
+      fireEvent.keyDown(amountInput(), { key: 'Enter' })
+    })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('儲存失敗')).toBeInTheDocument()
+    await press(amountInput(), 'Enter')
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it('S170-05 金額空白按 Enter：顯示「請輸入金額」、不送出', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await press(amountInput(), 'Enter')
+    expect(screen.getByText('請輸入金額')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('S170-10 電腦上按「儲存並再記一筆」：金額清空且焦點回到金額欄', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await typeKeys('50')
+    const again = screen.getByRole('button', { name: '儲存並再記一筆' })
+    await act(async () => {
+      again.focus()
+      fireEvent.click(again)
+    })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(amountInput()).toHaveValue('')
+    expect(document.activeElement).toBe(amountInput())
+  })
+
+  it('S170-11 分類只佔一個 Tab 停駐點；→ 移到下一個分類並選取；在分類上按 Enter 儲存', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await typeKeys('80')
+    const categories = within(screen.getByRole('radiogroup', { name: '分類' })).getAllByRole('radio')
+    expect(categories.filter((el) => el.getAttribute('tabindex') === '0')).toHaveLength(1)
+    expect(categories[0]).toHaveAttribute('tabindex', '0')
+
+    await press(screen.getByRole('radio', { name: '餐飲' }), 'ArrowRight')
+    expect(screen.getByRole('radio', { name: '交通' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: '交通' }))
+    expect(screen.getByRole('radio', { name: '交通' })).toHaveAttribute('tabindex', '0')
+
+    await press(screen.getByRole('radio', { name: '交通' }), 'Enter')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '80', category_uid: 'c2' })
+  })
+
+  it('S170-12 收支類型只佔一個 Tab 停駐點；「支出」按 → 選到「收入」，「轉帳」按 → 繞回「支出」', async () => {
+    stubDevice(true)
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={vi.fn()} />)
+    const types = within(screen.getByRole('radiogroup', { name: '收支類型' })).getAllByRole('radio')
+    expect(types.filter((el) => el.getAttribute('tabindex') === '0')).toHaveLength(1)
+    expect(screen.getByRole('radio', { name: '支出' })).toHaveAttribute('tabindex', '0')
+
+    await press(screen.getByRole('radio', { name: '支出' }), 'ArrowRight')
+    expect(screen.getByRole('radio', { name: '收入' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: '收入' }))
+
+    await press(screen.getByRole('radio', { name: '收入' }), 'ArrowRight')
+    expect(screen.getByRole('radio', { name: '轉帳' })).toHaveAttribute('aria-checked', 'true')
+    await press(screen.getByRole('radio', { name: '轉帳' }), 'ArrowRight')
+    expect(screen.getByRole('radio', { name: '支出' })).toHaveAttribute('aria-checked', 'true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: '支出' }))
+  })
+
+  it('S170-13 編輯交易（API 金額 500.00）：金額預帶 500、開啟時焦點不在金額欄；Backspace 再打 5 變成 505', async () => {
+    stubDevice(true)
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_500} onSubmit={vi.fn()} />)
+    await waitFor(() => {
+      expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    })
+    expect(amountInput()).toHaveValue('500')
+    expect(document.activeElement).not.toBe(amountInput())
+    await press(amountInput(), 'Backspace')
+    await press(amountInput(), '5')
+    expect(amountInput()).toHaveValue('505')
+  })
+
+  it('S170-13 編輯交易不改金額直接儲存：送出的金額是去掉尾端 0 的 500', async () => {
+    stubDevice(true)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} mode="edit" initialValues={EXPENSE_500} onSubmit={onSubmit} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    })
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: '500' })
+  })
+
+  it('S170-14 觸控裝置：開啟時焦點不在金額欄；「儲存並再記一筆」後焦點也不移到金額欄', async () => {
+    stubDevice(false)
+    const onSubmit = vi.fn()
+    render(<TransactionFormDialog open onOpenChange={() => {}} onSubmit={onSubmit} />)
+    await waitFor(() => {
+      expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    })
+    expect(document.activeElement).not.toBe(amountInput())
+    await typeAmount('50')
+    const again = screen.getByRole('button', { name: '儲存並再記一筆' })
+    await act(async () => {
+      again.focus()
+      fireEvent.click(again)
+    })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).not.toBe(amountInput())
   })
 })

@@ -1,6 +1,6 @@
 # Tasks v1.6.0
 
-> 狀態：實作完成（task 4/4；待合併、部署與 iOS 實機走查，見收口清單）
+> 狀態：已完成（task 4/4；2026-12-20 已合併並部署；`/harness-scan`、`/harness-reflect` 未跑；iOS 實機走查 S160-14～18、S160-20 未做，見收口清單）
 
 | # | 標題 | 狀態 | 並行 | 依賴 | 影響檔案 | worker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -56,5 +56,6 @@
 ## 收口清單
 
 - [x] 上線前備份正式庫 `_db-backups/expense-tracker-web-db-1/manual/pre-v1.6.0-20261219.dump`，在臨時 postgres 容器還原副本演練 migration：30 個帳戶回填後順序雜湊與上線前相同、號碼不重複
-- [ ] 部署後在正式站對 `account-order.spec.ts` 跑 e2e（route mock；部署前已對本機 build 跑過 8/8）
-- [ ] iOS 編譯（ios-build）、裝到 LiveContainer 後走 S160-14～18、S160-20
+- [x] 部署後在正式站對 `account-order.spec.ts` 跑 e2e（route mock；部署前已對本機 build 跑過 8/8）——2026-12-20 正式站 8/8
+- [x] iOS 編譯（ios-build）——1.4.0 build 9
+- [ ] 裝到 LiveContainer 後走 S160-14～18、S160-20（實機走查，尚未進行）

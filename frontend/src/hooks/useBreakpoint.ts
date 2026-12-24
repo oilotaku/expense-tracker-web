@@ -35,6 +35,17 @@ export function useCanHover(): boolean {
   return useMediaQuery(CAN_HOVER_QUERY)
 }
 
+/** 主要指標是滑鼠或觸控板（幾乎一定有實體鍵盤的電腦）；刻意不看視窗寬度，視窗縮窄的電腦也算。 */
+const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
+
+/**
+ * 有滑鼠或觸控板的電腦才回 `true`。給「鍵盤操作」相關的行為差異使用（例：記帳表單開啟時直接聚焦金額欄、
+ * 顯示鍵盤提示）；與 `useCanHover()` 的差別是不要求桌面寬度。
+ */
+export function useFinePointer(): boolean {
+  return useMediaQuery(FINE_POINTER_QUERY)
+}
+
 function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {

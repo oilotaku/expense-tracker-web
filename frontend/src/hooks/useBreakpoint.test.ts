@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useBreakpoint, useCanHover } from './useBreakpoint'
+import { useBreakpoint, useCanHover, useFinePointer } from './useBreakpoint'
 
 interface MockMediaQueryList {
   matches: boolean
@@ -91,6 +91,27 @@ describe('useBreakpoint', () => {
 
       act(() => {
         registry.get(CAN_HOVER_QUERY)?.dispatch(false)
+      })
+      expect(result.current).toBe(false)
+    })
+  })
+
+  describe('useFinePointer（有滑鼠或觸控板，不看視窗寬度）', () => {
+    const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
+
+    it('S170-14 觸控裝置回傳 false', () => {
+      const { result } = renderHook(() => useFinePointer())
+      expect(result.current).toBe(false)
+      expect(registry.has(FINE_POINTER_QUERY)).toBe(true)
+    })
+
+    it('S170-01 有滑鼠或觸控板的電腦回傳 true，條件變更時同步更新', () => {
+      registry.set(FINE_POINTER_QUERY, createMockMediaQueryList(FINE_POINTER_QUERY, true))
+      const { result } = renderHook(() => useFinePointer())
+      expect(result.current).toBe(true)
+
+      act(() => {
+        registry.get(FINE_POINTER_QUERY)?.dispatch(false)
       })
       expect(result.current).toBe(false)
     })
