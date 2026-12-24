@@ -14,3 +14,14 @@
   3. S170-13 測試改用 `500.00`，並補「不改金額直接儲存送出 500」。4. `TransactionList.test.tsx` 的預帶金額斷言由 `120.50` 改為 `120.5`（行為刻意改變）。propose 加變更紀錄。
 - **rule**: NONE
 - **後續**: reflect 候選（測試資料要照 API 實際格式，尤其金額與日期這類有固定格式的欄位）。
+
+## §2 — 極快連按 Enter 可能送出兩筆；按住 Enter 會算完直接儲存
+
+- **time**: 2026-12-24T14:16:15+08:00
+- **commit**: `22fcdf1`
+- **files**: `frontend/src/components/transactions/TransactionFormDialog.tsx`、`frontend/src/components/common/NumericKeypad.tsx`、`frontend/src/hooks/useRovingRadio.ts` 與三者的測試
+- **問題**: 合併前獨立審查發現：兩次 Enter 落在同一個工作內時 `onSubmit` 被呼叫兩次；算式按住 Enter 不放，第一下算出結果、自動重複的下一下就送出，不符 S170-04。
+- **根因**: 防重複只看儲存鈕的 `disabled`，但它要等非同步驗證與重繪後才生效（在明細欄按 Enter 原本也有同樣風險）；按鍵處理沒有區分自動重複（`event.repeat`）。既有測試只測「鈕已停用」的情況。
+- **修正**: 1. 表單送出入口加 `submittingRef`，從按下當下擋到送出結束（失敗後可重送）。2. 金額欄與收支類型／分類的 Enter 忽略自動重複。3. 補三個測試，修正前皆失敗。
+- **rule**: NONE
+- **後續**: reflect 候選（防重複送出不能只靠按鈕停用狀態）。
