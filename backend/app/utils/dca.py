@@ -1,6 +1,6 @@
 from calendar import monthrange
 from datetime import date, timedelta
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, Decimal
 
 DCA_PRICE_BUFFER = Decimal("1.05")
 
@@ -39,6 +39,7 @@ def estimate_shares(budget: Decimal, reference_close: Decimal) -> int:
     return int(shares.to_integral_value(rounding=ROUND_FLOOR))
 
 
-def estimate_amount(shares: int, close: Decimal, fee: Decimal) -> Decimal:
-    rounded_value = (Decimal(shares) * close).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-    return rounded_value + fee
+def estimate_amount(shares: int, price: Decimal, fee: Decimal) -> Decimal:
+    # 券商交割憑單的價金是無條件捨去到元
+    trade_value = (Decimal(shares) * price).quantize(Decimal("1"), rounding=ROUND_FLOOR)
+    return trade_value + fee

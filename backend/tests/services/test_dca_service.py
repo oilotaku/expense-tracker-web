@@ -132,14 +132,14 @@ async def test_s150_05_due_on_trading_day_creates_estimated_buy(db: AsyncSession
     assert len(generated) == 1
     assert generated[0].trade_date == date(2027, 1, 5)
     assert generated[0].input_quantity == Decimal("79")
-    assert generated[0].amount == Decimal("2877")
+    assert generated[0].amount == Decimal("2876")
     assert generated[0].recurring_rule_uid == rule.recurring_rule_uid
     tx = await db.scalar(
         select(Transaction).where(Transaction.transaction_uid == generated[0].transaction_uid)
     )
     assert tx is not None and tx.description == "買入 0056 79股 定期定額（估算）"
     balance = await db.scalar(select(Account.balance).where(Account.account_uid == account_uid))
-    assert balance == Decimal("97123.00")
+    assert balance == Decimal("97124.00")
     asset = await db.scalar(
         select(FinancialAsset).where(
             FinancialAsset.financial_asset_uid == generated[0].financial_asset_uid
@@ -147,7 +147,7 @@ async def test_s150_05_due_on_trading_day_creates_estimated_buy(db: AsyncSession
     )
     assert asset is not None
     assert asset.input_quantity == Decimal("79")
-    assert asset.principal_amount == Decimal("2877")
+    assert asset.principal_amount == Decimal("2876")
 
 
 async def test_s150_06_two_due_dates_rolling_to_same_close_create_two_buys(
@@ -164,7 +164,7 @@ async def test_s150_06_two_due_dates_rolling_to_same_close_create_two_buys(
 
     assert [trade.trade_date for trade in generated] == [date(2027, 1, 11), date(2027, 1, 11)]
     balance = await db.scalar(select(Account.balance).where(Account.account_uid == account_uid))
-    assert balance == Decimal("100000") - 2 * Decimal("2877")
+    assert balance == Decimal("100000") - 2 * Decimal("2876")
 
 
 async def test_s150_06_weekend_due_date_rolls_to_next_close(db: AsyncSession) -> None:
@@ -382,7 +382,7 @@ async def test_s150_18_insufficient_balance_still_records_buy(db: AsyncSession) 
 
     account = await db.scalar(select(Account).where(Account.account_uid == account_uid))
     assert len(generated) == 1
-    assert account is not None and account.balance == Decimal("-1877.00")
+    assert account is not None and account.balance == Decimal("-1876.00")
 
 
 async def test_s150_22_deleted_generated_buy_is_not_recreated(db: AsyncSession) -> None:
@@ -480,3 +480,45 @@ async def test_s150_25_sold_out_holding_can_be_recreated_by_dca_buy(db: AsyncSes
 
     assert len(generated) == 1
     assert generated[0].input_quantity == Decimal("78")
+
+
+class _FakeAverageSource:
+    def __init__(self, averages: dict[date, Decimal]) -> None:
+        self.averages = averages
+
+    async def get_average(self, ticker: str, trade_date: date) -> Decimal | None:
+        return self.averages.get(trade_date)
+
+
+async def test_amount_uses_daily_average_price_when_available(db: AsyncSession) -> None:
+    user_uid = await _user(db)
+    account_uid = await _account(db, user_uid)
+    await _rule(db, user_uid, account_uid, [5])
+    await _close(db, "0056", date(2027, 1, 4), "36.00")
+    await _close(db, "0056", date(2027, 1, 5), "36.40")
+    source = _FakeAverageSource({date(2027, 1, 5): Decimal("36.25")})
+
+    generated = await DcaService(db, source).generate_due_buys(
+        as_of=date(2027, 1, 5), wait_for_average=True
+    )
+
+    assert [(t.input_quantity, t.amount) for t in generated] == [(Decimal("79"), Decimal("2864"))]
+
+
+async def test_waits_for_average_then_falls_back_to_close(db: AsyncSession) -> None:
+    user_uid = await _user(db)
+    account_uid = await _account(db, user_uid)
+    rule = await _rule(db, user_uid, account_uid, [5])
+    await _close(db, "0056", date(2027, 1, 4), "36.00")
+    await _close(db, "0056", date(2027, 1, 5), "36.40")
+    service = DcaService(db, _FakeAverageSource({}))
+
+    # 收盤後觸發：均價還沒公布，這期留到凌晨，進度不動
+    assert await service.generate_due_buys(as_of=date(2027, 1, 5), wait_for_average=True) == []
+    assert rule.last_generated_date is None
+
+    # 凌晨觸發：仍沒有均價就用收盤價，成交日仍是前一天
+    generated = await service.generate_due_buys(as_of=date(2027, 1, 6))
+
+    assert [(t.trade_date, t.amount) for t in generated] == [(date(2027, 1, 5), Decimal("2876"))]
+    assert rule.last_generated_date == date(2027, 1, 5)
