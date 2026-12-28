@@ -11,12 +11,17 @@ from app.utils.dca import (
 
 def test_s150_05_estimates_shares_and_amount() -> None:
     assert estimate_shares(Decimal("3000"), Decimal("36.00")) == 79
-    assert estimate_amount(79, Decimal("36.40"), Decimal("1")) == Decimal("2877")
+    assert estimate_amount(79, Decimal("36.40"), Decimal("1")) == Decimal("2876")
 
 
 def test_s150_12_estimates_shares_and_amount_without_previous_close() -> None:
     assert estimate_shares(Decimal("3000"), Decimal("36.40")) == 78
     assert estimate_amount(78, Decimal("36.40"), Decimal("1")) == Decimal("2840")
+
+
+def test_amount_truncates_trade_value_like_broker() -> None:
+    # 10 × 36.48 = 364.8，價金捨去為 364，再加手續費 1
+    assert estimate_amount(10, Decimal("36.48"), Decimal("1")) == Decimal("365")
 
 
 def test_s150_14_budget_below_one_share_returns_zero() -> None:

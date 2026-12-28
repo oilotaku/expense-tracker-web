@@ -152,7 +152,7 @@ describe('RecurringRulesPage', () => {
     render(<RecurringRulesPage />)
     fireEvent.click(screen.getByRole('button', { name: '新增定期定額' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByText('股數與金額是用收盤價估算的，和券商實際成交會差一點。')).toBeInTheDocument()
+    expect(screen.getByText('股數與金額是用當日成交均價（查不到時用收盤價）估算的，和券商實際成交會差一點。')).toBeInTheDocument()
   })
 
   it('S150-01 有定期定額規則時仍保留既有固定收支規則清單', () => {

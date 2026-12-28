@@ -114,3 +114,13 @@
 
 > 同類追蹤：見 v1.4.0/fixed.md §1
 
+## §11 — 定期定額估算金額與實際扣款差距偏大
+
+- **time**: 2026-12-23T17:30:00+08:00
+- **commit**: 分支 `fix/dca-average-price` 併入 main 的合併 commit
+- **files**: `backend/app/clients/stock_average_client.py`、`backend/app/services/dca_service.py`、`backend/app/utils/dca.py`、`backend/app/api/v1/internal.py`、`frontend/src/components/recurring/DcaRuleFormDialog.tsx`、`docs/Arch/adr/0010-dca-recurring-rules.md`
+- **問題**: 自動產生的買入金額和券商交割金額有明顯差距。
+- **根因**: 券商在盤中成交，收盤價不代表成交價；另外券商的價金是無條件捨去，程式用四捨五入。設計時沒有拿既有的交割資料回測估算公式。
+- **修正**: 1. 改用當日成交均價，查不到才退回收盤價。2. 價金無條件捨去。3. 收盤後觸發時均價未公布就留到凌晨補記。
+- **rule**: NONE
+- **後續**: 上櫃標的沒有均價來源，仍用收盤價。

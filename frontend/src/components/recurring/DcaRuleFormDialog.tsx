@@ -158,7 +158,7 @@ function DcaRuleForm({ onClose, rule }: DcaRuleFormProps): ReactNode {
         <input ref={feeRef} id={`${id}-fee`} name="fee" type="text" inputMode="decimal" autoComplete="off" required value={fee} onChange={(event) => setFee(event.target.value)} className={FIELD_CLASS} />
       </label>
       <DateField label="起算日" value={anchorDate} onChange={setAnchorDate} />
-      <p className="rounded-md bg-surface-sunken p-3 text-sm text-text-secondary">股數與金額是用收盤價估算的，和券商實際成交會差一點。</p>
+      <p className="rounded-md bg-surface-sunken p-3 text-sm text-text-secondary">股數與金額是用當日成交均價（查不到時用收盤價）估算的，和券商實際成交會差一點。</p>
       {errorMessage && <p role="alert" className="text-sm text-danger-700">{errorMessage}</p>}
       <button type="submit" disabled={isLoading} className="min-h-11 rounded-md bg-primary-600 px-4 font-medium text-text-inverse hover:bg-primary-700 disabled:pointer-events-none disabled:opacity-50">
         {isLoading ? '送出中…' : rule ? '儲存' : '新增定期定額'}

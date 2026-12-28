@@ -297,7 +297,7 @@ async def test_s150_20_budget_update_only_changes_future_estimate(
     # floor(5000 ÷ (36.00 × 1.05)) = 132 股；132 × 36.40 = 4,804.8 → 4,805 + 手續費 1
     assert first_quantity == Decimal("79.0000")
     assert future[0].input_quantity == Decimal("132.0000")
-    assert future[0].amount == Decimal("4806.00")
+    assert future[0].amount == Decimal("4805.00")
     old_trade = (
         await db.execute(
             select(AssetTrade).where(AssetTrade.asset_trade_uid == first[0].asset_trade_uid)
