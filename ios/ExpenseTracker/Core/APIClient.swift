@@ -36,7 +36,7 @@ final class APIClient {
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = .shared
         config.httpCookieAcceptPolicy = .always
-        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForRequest = 20 // per-request values come from RetryPolicy
         session = URLSession(configuration: config)
 
         decoder = JSONDecoder()
@@ -160,24 +160,53 @@ final class APIClient {
             // `+` in timezone offsets must not be read as a space by the server.
             comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
-        var req = URLRequest(url: comps.url!)
-        req.httpMethod = method
-        req.setValue(accept, forHTTPHeaderField: "Accept")
-        if let body {
-            req.httpBody = body
-            req.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        }
-
-        let data: Data
-        let resp: URLResponse
-        do {
-            (data, resp) = try await session.data(for: req)
-        } catch let e as URLError where e.code == .cancelled {
-            throw APIError(status: -2, message: "已取消")
-        } catch {
-            let notSent = (error as? URLError).map { Self.notSentCodes.contains($0.code) } ?? false
-            await report(online: false)
-            throw APIError(status: -1, message: "連不上伺服器：\(error.localizedDescription)", notSent: notSent)
+        let url = comps.url!
+        var data = Data()
+        var resp = URLResponse()
+        var attempt = 1
+        while true {
+            var req = URLRequest(url: url)
+            req.httpMethod = method
+            req.timeoutInterval = RetryPolicy.timeout(method: method)
+            req.setValue(accept, forHTTPHeaderField: "Accept")
+            if let body {
+                req.httpBody = body
+                req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            }
+            // The phone's resolver is not answering: go straight to the address (fixed v1.8.0 §1).
+            // Cookies belong to the name, so they are carried by hand for this request.
+            var viaAddress = false
+            if case let .ip(ip, _) = await ServerResolver.shared.target(for: url),
+               let direct = ServerRoute.rewrite(url, toIP: ip) {
+                req.url = direct.url
+                req.setValue(direct.hostHeader, forHTTPHeaderField: "Host")
+                req.httpShouldHandleCookies = false
+                let cookies = HTTPCookieStorage.shared.cookies(for: url) ?? []
+                for (name, value) in HTTPCookie.requestHeaderFields(with: cookies) {
+                    req.setValue(value, forHTTPHeaderField: name)
+                }
+                viaAddress = true
+            }
+            do {
+                (data, resp) = try await session.data(for: req)
+                if viaAddress, let http = resp as? HTTPURLResponse,
+                   let fields = http.allHeaderFields as? [String: String] {
+                    let fresh = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+                    if !fresh.isEmpty { HTTPCookieStorage.shared.setCookies(fresh, for: url, mainDocumentURL: nil) }
+                }
+                break
+            } catch let e as URLError where e.code == .cancelled {
+                throw APIError(status: -2, message: "已取消")
+            } catch {
+                await ServerResolver.shared.noteFailure()
+                if RetryPolicy.shouldRetry(method: method, attempt: attempt, cancelled: Task.isCancelled) {
+                    attempt += 1
+                    continue
+                }
+                let notSent = (error as? URLError).map { Self.notSentCodes.contains($0.code) } ?? false
+                await report(online: false)
+                throw APIError(status: -1, message: "連不上伺服器：\(error.localizedDescription)", notSent: notSent)
+            }
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         await report(online: !(502...504).contains(status))

@@ -263,15 +263,26 @@ final class AppState {
         }
     }
 
-    /// While offline or holding unsent items, check back every 30 s (paused with the app).
+    /// While holding unsent items, check back every 30 s. While offline, check sooner and back
+    /// off (3, 6, 12, 24, then every 30 s) so a short stall clears in seconds (fixed v1.8.0 §1).
+    /// Paused with the app.
     private func startMonitor() {
         guard monitor == nil else { return }
         monitor = Task { [weak self] in
+            let tick: TimeInterval = 3
+            var failures = 0
+            var waited: TimeInterval = 0
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(tick * 1_000_000_000))
                 guard let self else { return }
+                waited += tick
+                if !self.isOffline { failures = 0 }
+                let due = self.isOffline ? RetryPolicy.probeDelay(failures: failures) : 30
+                guard waited >= due else { continue }
+                waited = 0
                 if self.isOffline || self.myPending.contains(where: { $0.status == .waiting }) {
                     await self.probe()
+                    failures = self.isOffline ? failures + 1 : 0
                 }
             }
         }
